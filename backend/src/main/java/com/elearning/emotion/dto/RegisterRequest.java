@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
         @NotBlank(message = "Họ và tên không được để trống")
+        @Size(max = 100, message = "Họ và tên tối đa 100 ký tự")
         String fullName,
 
         @NotBlank(message = "Email không được để trống")

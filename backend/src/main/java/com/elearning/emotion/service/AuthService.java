@@ -21,10 +21,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -41,12 +43,35 @@ public class AuthService {
     private final EmailService emailService;
     private final NotificationService notificationService;
 
+    private static final Pattern FULL_NAME_PATTERN = Pattern.compile("^\\p{L}+(?: \\p{L}+)*$");
+    private static final int FULL_NAME_MAX_LENGTH = 100;
+
     /**
      * Chỉ bật (true) khi chạy local/dev: khi gửi mail thất bại, trả OTP về client để test.
      * Production PHẢI để false, nếu không ai cũng lấy được OTP mà không cần mở hộp thư.
      */
     @Value("${app.auth.expose-dev-otp:false}")
     private boolean exposeDevOtp;
+
+    /**
+     * Chuẩn hóa NFC và kiểm tra họ và tên đăng ký:
+     * không được trống, tối đa 100 ký tự, chỉ gồm chữ cái (có/không dấu) và khoảng trắng đơn giữa các từ.
+     */
+    static String validateAndNormalizeFullName(String fullName) {
+        if (fullName == null || fullName.isBlank()) {
+            throw new IllegalArgumentException("Họ và tên không được để trống");
+        }
+        String normalized = Normalizer.normalize(fullName, Normalizer.Form.NFC);
+        if (normalized.length() > FULL_NAME_MAX_LENGTH) {
+            throw new IllegalArgumentException("Họ và tên tối đa 100 ký tự");
+        }
+        if (!FULL_NAME_PATTERN.matcher(normalized).matches()) {
+            throw new IllegalArgumentException(
+                    "Họ và tên chỉ được chứa chữ cái (có dấu hoặc không dấu) và khoảng trắng đơn giữa các từ"
+            );
+        }
+        return normalized;
+    }
 
     /**
      * Gửi mã OTP xác thực đăng ký tài khoản qua Gmail
@@ -56,6 +81,7 @@ public class AuthService {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("Vui lòng nhập địa chỉ email");
         }
+        String cleanFullName = validateAndNormalizeFullName(fullName);
         String cleanEmail = email.trim().toLowerCase();
         if (userRepository.existsByEmail(cleanEmail)) {
             throw new IllegalArgumentException("Địa chỉ email này đã được đăng ký tài khoản");
@@ -87,7 +113,7 @@ public class AuthService {
         emailOtpVerificationRepository.save(verification);
 
         // Gửi email OTP (Brevo)
-        boolean sent = emailService.sendRegisterOtpEmail(cleanEmail, fullName, otpCode);
+        boolean sent = emailService.sendRegisterOtpEmail(cleanEmail, cleanFullName, otpCode);
         log.info("[RegisterOTP] Đã tạo mã OTP cho {} (Gửi mail thành công: {})", cleanEmail, sent);
 
         return buildOtpResponse(cleanEmail, otpCode, sent);
@@ -98,6 +124,7 @@ public class AuthService {
         if (!com.elearning.emotion.entity.Role.isValidRegisterRole(req.role())) {
             throw new IllegalArgumentException("Vai trò không hợp lệ. Chỉ chấp nhận STUDENT hoặc TEACHER");
         }
+        String cleanFullName = validateAndNormalizeFullName(req.fullName());
         String cleanEmail = req.email().trim().toLowerCase();
         if (userRepository.existsByEmail(cleanEmail)) {
             throw new IllegalArgumentException("Email đã được sử dụng");
@@ -136,7 +163,7 @@ public class AuthService {
         String initialStatus = "TEACHER".equals(normalizedRole) ? "PENDING_APPROVAL" : "ACTIVE";
 
         User user = User.builder()
-                .fullName(req.fullName().trim())
+                .fullName(cleanFullName)
                 .email(cleanEmail)
                 .passwordHash(passwordEncoder.encode(req.password()))
                 .role(normalizedRole)

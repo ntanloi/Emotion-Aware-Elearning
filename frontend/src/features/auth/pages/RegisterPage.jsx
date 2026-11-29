@@ -1,7 +1,12 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuthStore } from '@auth/store/authStore.js'
 import * as authApi from '@auth/api/auth.js'
+import {
+  FULL_NAME_MAX_LENGTH,
+  validateFullName,
+  validateFullNameOnChange,
+} from '@auth/utils/fullNameValidation.js'
 import {
   GraduationCap,
   User,
@@ -26,6 +31,10 @@ export default function RegisterPage() {
   const navigate = useNavigate()
 
   const [form, setForm] = useState({ fullName: '', email: '', password: '', role: 'STUDENT' })
+  const [fullNameError, setFullNameError] = useState('')
+  const [fullNameTouched, setFullNameTouched] = useState(false)
+  const fullNameInputRef = useRef(null)
+  const isComposingRef = useRef(false)
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [infoMsg, setInfoMsg] = useState('')
@@ -50,7 +59,19 @@ export default function RegisterPage() {
     }
   }, [countdown])
 
-  const update = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+  const update = (k) => (e) => setForm((prev) => ({ ...prev, [k]: e.target.value }))
+
+  const handleFullNameChange = (e) => {
+    const value = e.target.value
+    setForm((prev) => ({ ...prev, fullName: value }))
+    if (isComposingRef.current) return
+    setFullNameError(validateFullNameOnChange(value, fullNameTouched))
+  }
+
+  const handleFullNameBlur = () => {
+    setFullNameTouched(true)
+    setFullNameError(validateFullName(form.fullName))
+  }
 
   // Bước 1: Gửi mã xác thực OTP qua Gmail
   const handleRequestOtp = async (e) => {
@@ -58,8 +79,16 @@ export default function RegisterPage() {
     setError('')
     setInfoMsg('')
 
-    if (!form.fullName.trim()) {
-      setError('Vui lòng nhập họ và tên của bạn')
+    const nameErr = validateFullName(form.fullName)
+    if (nameErr) {
+      setFullNameTouched(true)
+      setFullNameError(nameErr)
+      if (step !== 'INFO') {
+        setError(nameErr)
+        setStep('INFO')
+      } else {
+        fullNameInputRef.current?.focus()
+      }
       return
     }
     if (!form.email.trim() || !form.email.includes('@')) {
@@ -71,11 +100,12 @@ export default function RegisterPage() {
       return
     }
 
+    const cleanFullName = form.fullName.normalize('NFC')
     try {
       setSendingOtp(true)
       const res = await authApi.sendRegisterOtp({
         email: form.email.trim(),
-        fullName: form.fullName.trim(),
+        fullName: cleanFullName,
       })
       setInfoMsg(res.message || `Mã xác thực đã được gửi đến ${form.email}`)
       if (res.devOtp) {
@@ -97,6 +127,14 @@ export default function RegisterPage() {
   // Bước 2: Xác nhận OTP & Hoàn tất tạo tài khoản
   const handleCompleteRegister = async (e) => {
     e.preventDefault()
+    const nameErr = validateFullName(form.fullName)
+    if (nameErr) {
+      setFullNameTouched(true)
+      setFullNameError(nameErr)
+      setError(nameErr)
+      setStep('INFO')
+      return
+    }
     if (!otp.trim() || otp.trim().length < 4) {
       setError('Vui lòng nhập đầy đủ mã OTP đã nhận qua Gmail')
       return
@@ -106,7 +144,7 @@ export default function RegisterPage() {
     setLoading(true)
     try {
       await register({
-        fullName: form.fullName.trim(),
+        fullName: form.fullName.normalize('NFC'),
         email: form.email.trim(),
         password: form.password,
         role: form.role,
@@ -265,25 +303,45 @@ export default function RegisterPage() {
 
             {/* GIAI ĐOẠN 1: ĐIỀN THÔNG TIN CÁ NHÂN & EMAIL */}
             {step === 'INFO' && (
-              <form onSubmit={handleRequestOtp}>
+              <form onSubmit={handleRequestOtp} noValidate>
                 <div className="auth-modern-field">
-                  <label className="auth-modern-label">
+                  <label className="auth-modern-label" htmlFor="register-full-name">
                     <User size={15} style={{ color: '#475569' }} />
                     <span>Họ và tên</span>
                   </label>
                   <div className="auth-modern-input-wrap">
-                    <span className="auth-modern-input-icon">
+                    <span className={`auth-modern-input-icon${fullNameError ? ' is-invalid' : ''}`}>
                       <User size={16} />
                     </span>
                     <input
-                      className="auth-modern-input"
+                      id="register-full-name"
+                      ref={fullNameInputRef}
+                      className={`auth-modern-input${fullNameError ? ' is-invalid' : ''}`}
+                      type="text"
                       placeholder="Nguyễn Văn A"
                       value={form.fullName}
-                      onChange={update('fullName')}
+                      maxLength={FULL_NAME_MAX_LENGTH}
+                      onChange={handleFullNameChange}
+                      onCompositionStart={() => {
+                        isComposingRef.current = true
+                      }}
+                      onCompositionEnd={(e) => {
+                        isComposingRef.current = false
+                        handleFullNameChange(e)
+                      }}
+                      onBlur={handleFullNameBlur}
+                      aria-invalid={Boolean(fullNameError)}
+                      aria-describedby={fullNameError ? 'register-full-name-error' : undefined}
                       required
                       autoFocus
                     />
                   </div>
+                  {fullNameError && (
+                    <p id="register-full-name-error" className="auth-modern-field-error" role="alert">
+                      <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                      <span>{fullNameError}</span>
+                    </p>
+                  )}
                 </div>
 
                 <div className="auth-modern-field">
