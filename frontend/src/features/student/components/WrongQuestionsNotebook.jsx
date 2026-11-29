@@ -147,17 +147,8 @@ export default function WrongQuestionsNotebook({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Bộ lọc Sổ câu sai */}
-      <div
-        className="card"
-        style={{
-          padding: 16,
-          background: 'var(--surface)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12,
-        }}
-      >
-        <div className="flex-between" style={{ flexWrap: 'wrap', gap: 12 }}>
+      <div className="card wrong-q-filter-card">
+        <div className="flex-between wrong-q-filter-top">
           <div className="flex-row" style={{ gap: 8, alignItems: 'center' }}>
             <Filter size={16} color="var(--accent)" />
             <span style={{ fontSize: 14, fontWeight: 600 }}>Bộ lọc câu sai:</span>
@@ -167,7 +158,7 @@ export default function WrongQuestionsNotebook({
           </div>
 
           {/* Ô tìm kiếm từ khoá */}
-          <div style={{ position: 'relative', minWidth: 260, flex: '1 1 260px', maxWidth: 360 }}>
+          <div className="wrong-q-search-wrap">
             <Search
               size={14}
               style={{
@@ -183,20 +174,13 @@ export default function WrongQuestionsNotebook({
               placeholder="Tìm theo nội dung câu, bài, đề thi..."
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
-              style={{
-                padding: '7px 10px 7px 30px',
-                borderRadius: 6,
-                border: '1px solid var(--border)',
-                background: 'var(--surface)',
-                fontSize: 13,
-                width: '100%',
-              }}
+              className="wrong-q-search-input"
             />
           </div>
         </div>
 
         {/* Hàng 1: Lọc theo NGUỒN (Khóa học vs Đề thi TOEIC) */}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', borderTop: '1px solid var(--border-subtle, rgba(0,0,0,0.05))', paddingTop: 10 }}>
+        <div className="wrong-q-filter-controls">
           <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-dim)', marginRight: 4, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <Layers size={13} /> Nguồn:
           </span>
@@ -265,15 +249,8 @@ export default function WrongQuestionsNotebook({
             <select
               value={selectedTag}
               onChange={(e) => setSelectedTag(e.target.value)}
-              style={{
-                padding: '4px 8px',
-                borderRadius: 6,
-                border: '1px solid var(--border)',
-                background: 'var(--surface)',
-                fontSize: 12,
-                color: 'var(--text)',
-                marginLeft: 'auto',
-              }}
+              className="wrong-q-tag-select"
+              aria-label="Lọc theo chủ đề"
             >
               <option value="">Tất cả chủ đề (Tags)</option>
               {availableTags.map((t) => (
@@ -306,18 +283,14 @@ export default function WrongQuestionsNotebook({
             return (
               <div
                 key={q.questionId}
-                className="card"
+                className="card wrong-q-card"
                 style={{
-                  padding: 20,
                   borderLeft: `4px solid ${srcInfo.isTest ? '#4f46e5' : '#ef4444'}`,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 14,
                 }}
               >
                 {/* Header câu hỏi */}
-                <div className="flex-between" style={{ alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 }}>
-                  <div className="flex-row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div className="flex-between wrong-q-card-header">
+                  <div className="flex-row wrong-q-header-badges">
                     <span
                       style={{
                         width: 26,
@@ -353,22 +326,13 @@ export default function WrongQuestionsNotebook({
                     </span>
 
                     {q.tag && (
-                      <span
-                        className="badge neutral"
-                        style={{
-                          fontSize: 11,
-                          background: 'var(--surface-2, #f1f5f9)',
-                          color: 'var(--text-dim, #64748b)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 3,
-                        }}
-                      >
-                        <Tag size={11} /> {q.tag}
+                      <span className="badge neutral wrong-q-tag-badge">
+                        <Tag size={11} className="wrong-q-tag-icon" />
+                        <span>{q.tag}</span>
                       </span>
                     )}
 
-                    <span className="text-dim text-xs">
+                    <span className="text-dim text-xs wrong-q-source-title">
                       • {srcInfo.sourceTitle}
                       {srcInfo.partTitle && srcInfo.partTitle !== srcInfo.sourceTitle ? ` — ${srcInfo.partTitle}` : ''}
                     </span>
@@ -409,13 +373,13 @@ export default function WrongQuestionsNotebook({
                       gap: 10,
                     }}
                   >
-                    <Volume2 size={18} color="var(--accent)" />
-                    <audio controls src={q.audioUrl} style={{ height: 32, flex: 1 }} />
+                    <Volume2 size={18} color="var(--accent)" style={{ flexShrink: 0 }} />
+                    <audio controls src={q.audioUrl} style={{ height: 32, flex: 1, minWidth: 0, maxWidth: '100%' }} />
                   </div>
                 )}
 
                 {/* Nội dung câu hỏi (prompt text) */}
-                <div style={{ fontSize: 15, fontWeight: 500, lineHeight: 1.6 }}>
+                <div style={{ fontSize: 15, fontWeight: 500, lineHeight: 1.6, overflowWrap: 'anywhere' }}>
                   {q.promptText || '(Nghe đoạn băng và chọn đáp án đúng)'}
                 </div>
 
@@ -423,7 +387,7 @@ export default function WrongQuestionsNotebook({
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
                     gap: 12,
                   }}
                 >
@@ -521,17 +485,16 @@ export default function WrongQuestionsNotebook({
                 )}
 
                 {/* Footer action: Luyện tập lại bài này / đề thi & Hỏi AI */}
-                <div className="flex-between" style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-                  <span className="text-dim text-xs">
+                <div className="wrong-q-footer">
+                  <span className="text-dim text-xs wrong-q-footer-note">
                     {srcInfo.isTest
                       ? 'Câu hỏi từ đề thi TOEIC. Bạn có thể luyện tập lại trong Thư viện đề thi hoặc hỏi AI.'
                       : 'Luyện tập lại bài kiểm tra trong khóa học hoặc nhờ trợ lý AI giải thích.'}
                   </span>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <div className="wrong-q-footer-actions">
                     <button
                       type="button"
-                      className="btn secondary sm flex-row"
-                      style={{ gap: 6 }}
+                      className="btn secondary sm wrong-q-action-btn wrong-q-action-btn--ai"
                       onClick={() =>
                         useChatStore.getState().openWith({
                           contextType: 'QUESTION_EXPLAIN',
@@ -539,30 +502,28 @@ export default function WrongQuestionsNotebook({
                         })
                       }
                     >
-                      <Bot size={13} color="var(--accent)" />
+                      <Bot size={14} color="var(--accent)" />
                       <span>Hỏi AI</span>
                     </button>
 
                     {srcInfo.isTest ? (
                       <button
                         type="button"
-                        className="btn secondary sm flex-row"
-                        style={{ gap: 6 }}
+                        className="btn secondary sm wrong-q-action-btn wrong-q-action-btn--retry"
                         onClick={() => navigate('/tests')}
                         title="Mở Thư viện đề thi TOEIC để làm lại đề thi"
                       >
-                        <RotateCcw size={13} />
+                        <RotateCcw size={14} />
                         <span>Làm lại ở Thư viện đề thi</span>
                       </button>
                     ) : (
                       <button
                         type="button"
-                        className="btn secondary sm flex-row"
-                        style={{ gap: 6 }}
+                        className="btn secondary sm wrong-q-action-btn wrong-q-action-btn--retry"
                         onClick={() => handleRetryLesson(q.contentItemId)}
                         title="Mở bài học này để làm lại"
                       >
-                        <RotateCcw size={13} />
+                        <RotateCcw size={14} />
                         <span>Làm lại bài luyện tập này</span>
                       </button>
                     )}

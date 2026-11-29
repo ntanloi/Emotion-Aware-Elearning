@@ -516,7 +516,8 @@
 }
 
 .resume-card-main {
-  flex: 1 1 540px;
+  flex: 1 1 0%;
+  min-width: 0;
   padding: 22px 24px;
   display: flex;
   align-items: center;
@@ -1112,6 +1113,11 @@
     flex-direction: column;
   }
 
+  .resume-card-main {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
   .resume-card-stats-sidebar {
     width: 100%;
     border-left: none;
@@ -1162,12 +1168,27 @@
 
   .resume-card-main {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
+    padding: 16px;
+    gap: 14px;
   }
 
   .resume-card-cover-wrap {
     width: 100%;
     height: 160px;
+  }
+
+  .resume-card-info {
+    flex: none;
+    width: 100%;
+  }
+
+  .resume-actions-row {
+    flex-wrap: wrap;
+  }
+
+  .resume-card-stats-sidebar {
+    padding: 14px 16px;
   }
 }
 

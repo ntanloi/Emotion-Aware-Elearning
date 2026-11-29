@@ -548,11 +548,10 @@ export default function PracticeTestRunner({ contentItem }) {
       </div>
 
       {!showAnswer && (
-        <div className="flex-row" style={{ gap: 12, marginTop: 16 }}>
+        <div className="practice-submit-actions">
           <button
             type="button"
-            className="btn secondary"
-            style={{ flex: 1 }}
+            className="btn secondary practice-save-btn"
             onClick={handleSaveProgress}
             disabled={savingProgress}
           >
@@ -560,8 +559,7 @@ export default function PracticeTestRunner({ contentItem }) {
           </button>
           <button
             type="button"
-            className="btn"
-            style={{ flex: 2 }}
+            className="btn practice-submit-btn"
             onClick={handleSubmit}
           >
             Nộp bài

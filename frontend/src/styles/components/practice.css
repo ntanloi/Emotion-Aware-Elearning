@@ -1816,4 +1816,57 @@
     border-color: var(--bad);
     animation: pulse 1s infinite;
   }
+
+  /* ---------- Practice Test Bottom Action Bar ---------- */
+  .practice-submit-actions {
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  .btn.practice-save-btn,
+  .btn.practice-submit-btn {
+    white-space: nowrap;
+  }
+
+  .btn.practice-save-btn {
+    flex: 1;
+  }
+
+  .btn.practice-submit-btn {
+    flex: 2;
+  }
+
+  @media (max-width: 640px) {
+    .practice-submit-actions {
+      gap: 10px;
+    }
+
+    .btn.practice-save-btn,
+    .btn.practice-submit-btn {
+      flex: 1 1 0%;
+      min-height: 44px;
+      height: 44px;
+      padding: 0 12px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .btn.practice-save-btn {
+      min-width: max-content;
+    }
+  }
+
+  @media (max-width: 360px) {
+    .practice-submit-actions {
+      gap: 8px;
+    }
+
+    .btn.practice-save-btn,
+    .btn.practice-submit-btn {
+      padding: 0 10px;
+      font-size: 12.5px;
+    }
+  }
 }
