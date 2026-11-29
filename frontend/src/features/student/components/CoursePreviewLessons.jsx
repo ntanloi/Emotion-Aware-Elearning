@@ -141,123 +141,65 @@ export default function CoursePreviewLessons({ courseId, onEnrollClick }) {
 
   return (
     <>
-      <div className="course-desc-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-          <h3 className="course-section-title" style={{ margin: 0 }}>
-            <PlayCircle size={20} style={{ color: 'var(--accent)' }} />
-            <span>Bài giảng học thử miễn phí</span>
-            <span
-              style={{
-                fontSize: 11.5,
-                padding: '2px 8px',
-                borderRadius: 999,
-                background: 'rgba(37, 99, 235, 0.1)',
-                color: 'var(--accent)',
-                fontWeight: 700,
-                marginLeft: 8,
-              }}
-            >
+      <div className="course-desc-card course-preview-lessons-card">
+        <div className="course-preview-lessons-header">
+          <div className="course-preview-lessons-title-group">
+            <h3 className="course-section-title course-preview-lessons-title">
+              <PlayCircle size={20} className="course-preview-lessons-title-icon" />
+              <span>Bài giảng học thử miễn phí</span>
+            </h3>
+            <span className="course-preview-lessons-count-badge">
               {lessons.length} video mở xem thử
             </span>
-          </h3>
+          </div>
 
-          <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>
+          <span className="course-preview-lessons-subtitle">
             Trải nghiệm chất lượng bài giảng trước khi đăng ký
           </span>
         </div>
 
-        <p style={{ margin: '0 0 16px', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+        <p className="course-preview-lessons-desc">
           Bạn có thể xem trước các bài giảng thực tế dưới đây để nắm bắt phương pháp truyền đạt và nội dung trước khi quyết định đăng ký khóa học.
         </p>
 
         {/* Danh sách các video học thử */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="course-preview-lessons-list">
           {lessons.map((lesson) => (
             <div
               key={lesson.id}
+              className="course-preview-lesson-item"
               onClick={() => handleOpenPreview(lesson)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '12px 16px',
-                borderRadius: 12,
-                border: '1.5px solid var(--border)',
-                background: 'var(--surface)',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                gap: 12,
-                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = 'var(--accent)'
-                e.currentTarget.style.transform = 'translateY(-1px)'
-                e.currentTarget.style.boxShadow = '0 4px 12px rgba(37, 99, 235, 0.1)'
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = 'var(--border)'
-                e.currentTarget.style.transform = 'none'
-                e.currentTarget.style.boxShadow = '0 1px 3px rgba(0, 0, 0, 0.03)'
-              }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                <div
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 10,
-                    background: 'rgba(37, 99, 235, 0.1)',
-                    color: 'var(--accent)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
+              <div className="course-preview-lesson-main">
+                <div className="course-preview-lesson-icon">
                   <PlayCircle size={22} />
                 </div>
 
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 600, fontSize: 14.5, color: 'var(--text)' }}>
+                <div className="course-preview-lesson-info">
+                  <div className="course-preview-lesson-title-row">
+                    <span className="course-preview-lesson-title">
                       {lesson.title}
                     </span>
                     {lesson.groupTitle && (
-                      <span
-                        style={{
-                          fontSize: 11,
-                          padding: '1px 7px',
-                          borderRadius: 6,
-                          background: 'var(--surface-2)',
-                          color: 'var(--text-dim)',
-                          border: '1px solid var(--border)',
-                        }}
-                      >
+                      <span className="course-preview-lesson-group">
                         {lesson.groupTitle}
                       </span>
                     )}
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 3, fontSize: 12.5, color: 'var(--text-dim)' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <Clock size={13} style={{ color: 'var(--text-muted)' }} />
+                  <div className="course-preview-lesson-meta">
+                    <span className="course-preview-lesson-duration">
+                      <Clock size={13} className="course-preview-lesson-clock" />
                       <span>{formatDuration(lesson.previewDurationSeconds)}</span>
                     </span>
-                    <span>•</span>
-                    <span style={{ color: 'var(--good)', fontWeight: 500 }}>Miễn phí trải nghiệm</span>
+                    <span className="course-preview-lesson-dot" aria-hidden="true">•</span>
+                    <span className="course-preview-lesson-free">Miễn phí trải nghiệm</span>
                   </div>
                 </div>
               </div>
 
               <button
                 type="button"
-                className="btn primary sm"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 13,
-                  flexShrink: 0,
-                }}
+                className="btn primary sm course-preview-lesson-btn"
                 onClick={(e) => {
                   e.stopPropagation()
                   handleOpenPreview(lesson)

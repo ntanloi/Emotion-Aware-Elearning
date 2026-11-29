@@ -603,6 +603,10 @@ export default function VideoLecturePlayer({ contentItem }) {
     }
 
     const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && showConsentModal) {
+        setShowConsentModal(false)
+        return
+      }
       // Phím 'f' hoặc 'F' để phóng to / thu nhỏ (chỉ khi không đang nhập ô input)
       if (
         (e.key === 'f' || e.key === 'F') &&
@@ -623,7 +627,7 @@ export default function VideoLecturePlayer({ contentItem }) {
       document.removeEventListener('webkitfullscreenchange', handleFullscreenChange)
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [toggleFullscreen])
+  }, [toggleFullscreen, showConsentModal])
 
   // Nhận diện link Google Drive
   const driveMatch = contentItem.videoUrl?.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/)
@@ -767,14 +771,27 @@ export default function VideoLecturePlayer({ contentItem }) {
 
         {/* Hộp thoại hỏi ý kiến bật Camera khi nhấn Play */}
         {showConsentModal && renderOverlay(
-          <div className={`camera-consent-modal-backdrop${overlayAsSheet ? ' is-mobile-sheet' : ''}`}>
-            <div className="camera-consent-modal">
+          <div
+            className={`camera-consent-modal-backdrop is-dismissible${overlayAsSheet ? ' is-mobile-sheet' : ''}`}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setShowConsentModal(false)
+              }
+            }}
+          >
+            <div
+              className="camera-consent-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="camera-consent-modal-title"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="consent-modal-header">
                 <div className="consent-modal-icon">
                   <Camera size={24} />
                 </div>
                 <div>
-                  <h3 className="consent-modal-title">Bật Camera &amp; AI nhận diện tập trung?</h3>
+                  <h3 id="camera-consent-modal-title" className="consent-modal-title">Bật Camera &amp; AI nhận diện tập trung?</h3>
                   <p className="consent-modal-desc">
                     Hệ thống tự động phát hiện khi bạn gặp câu khó, bối rối hoặc mất tập trung để điều chỉnh tốc độ học phù hợp.
                   </p>
