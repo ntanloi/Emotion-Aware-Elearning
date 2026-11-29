@@ -43,9 +43,9 @@ export default function ReportEmotionsTab({
   // State quản lý mở rộng mục "Chưa đủ dữ liệu"
   const [showInsufficient, setShowInsufficient] = useState(false)
 
-  // Phân tách và sắp xếp danh sách bài học
-  // 1. Điều kiện "Chưa đủ dữ liệu" CHỈ gồm totalActiveSeconds <= 0
-  // 2. Video có thời gian học nhưng focusScore == null vẫn nằm trong danh sách chính với nhãn "Không có camera"
+  // Phân tách và sắp xếp danh sách bài học (tab Cảm xúc chỉ hiển thị các phiên có bật camera)
+  // 1. Điều kiện "Chưa đủ dữ liệu" gồm các bài chưa tích lũy thời gian học (totalActiveSeconds <= 0)
+  // 2. Video đã bật camera nhưng chưa đủ 30 mẫu khuôn mặt hợp lệ (focusScore == null) hiển thị nhãn "Chưa đủ mẫu"
   // 3. Video hasReviewSegments luôn được đẩy lên đầu
   const { validLessons, insufficientLessons } = useMemo(() => {
     const valid = []
@@ -309,8 +309,9 @@ export default function ReportEmotionsTab({
                                 color: 'var(--text-dim)',
                                 border: '1px solid var(--border, #e2e8f0)',
                               }}
+                              title="Cần tối thiểu 30 giây dữ liệu khuôn mặt hợp lệ từ camera để tính độ tập trung"
                             >
-                              Không có camera
+                              Chưa đủ mẫu
                             </span>
                           )}
                         </div>

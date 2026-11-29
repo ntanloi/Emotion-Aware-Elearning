@@ -69,7 +69,9 @@ public class DailyAdviceService {
                 LocalDate d = calc.toVnLocalDate(s.getStartTime());
                 if (!d.isBefore(from7)) {
                     days7.add(d);
-                    if (s.getFocusScore() != null) f7.add(s.getFocusScore());
+                    if (Boolean.TRUE.equals(s.getHasCameraPermission()) && s.getFocusScore() != null) {
+                        f7.add(s.getFocusScore());
+                    }
                 }
             }
             activeDays7 = days7.size();

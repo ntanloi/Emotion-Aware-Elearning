@@ -78,7 +78,11 @@ public class DailyReportGeneratorService {
             } catch (Exception ignore) { /* metrics cũ lỗi -> sinh lại */ }
         }
 
-        List<Float> validFocusList = sessions.stream().map(LearningSession::getFocusScore).filter(Objects::nonNull).toList();
+        List<Float> validFocusList = sessions.stream()
+                .filter(s -> Boolean.TRUE.equals(s.getHasCameraPermission()))
+                .map(LearningSession::getFocusScore)
+                .filter(Objects::nonNull)
+                .toList();
         Double avgFocusScore = validFocusList.isEmpty() ? null
                 : Math.round(validFocusList.stream().mapToDouble(Float::doubleValue).average().orElse(0.0) * 10.0) / 10.0;
 
@@ -92,24 +96,27 @@ public class DailyReportGeneratorService {
         boolean reviewSuggested = false;
 
         for (LearningSession s : sessions) {
-            var totals = sessionBucketStatsRepository.getTotalsBySessionId(s.getId());
+            boolean hasCam = Boolean.TRUE.equals(s.getHasCameraPermission());
             Double lConfused = null, lBored = null;
-            if (totals != null) {
-                totalSamples += totals.getTotal() != null ? totals.getTotal() : 0;
-                engaged += totals.getEngaged() != null ? totals.getEngaged() : 0;
-                interested += totals.getInterested() != null ? totals.getInterested() : 0;
-                neutral += totals.getNeutral() != null ? totals.getNeutral() : 0;
-                confused += totals.getConfused() != null ? totals.getConfused() : 0;
-                bored += totals.getBored() != null ? totals.getBored() : 0;
-                noFace += totals.getNoFace() != null ? totals.getNoFace() : 0;
-                var lm = reportCalculationService.calculateMetrics(totals);
-                if (lm.hasSufficientData()) { lConfused = lm.confusedPercent(); lBored = lm.boredPercent(); }
+            if (hasCam) {
+                var totals = sessionBucketStatsRepository.getTotalsBySessionId(s.getId());
+                if (totals != null) {
+                    totalSamples += totals.getTotal() != null ? totals.getTotal() : 0;
+                    engaged += totals.getEngaged() != null ? totals.getEngaged() : 0;
+                    interested += totals.getInterested() != null ? totals.getInterested() : 0;
+                    neutral += totals.getNeutral() != null ? totals.getNeutral() : 0;
+                    confused += totals.getConfused() != null ? totals.getConfused() : 0;
+                    bored += totals.getBored() != null ? totals.getBored() : 0;
+                    noFace += totals.getNoFace() != null ? totals.getNoFace() : 0;
+                    var lm = reportCalculationService.calculateMetrics(totals);
+                    if (lm.hasSufficientData()) { lConfused = lm.confusedPercent(); lBored = lm.boredPercent(); }
+                }
             }
             lessonFacts.add(new DailyAdviceService.LessonFact(
                     s.getContentItem().getTitle(),
                     studentReportService.getSectionFriendlyName(s.getContentItem().getSectionCode()),
                     reportCalculationService.getEffectiveStudySeconds(s) / 60,
-                    s.getFocusScore() == null ? null : (double) s.getFocusScore(),
+                    (hasCam && s.getFocusScore() != null) ? (double) s.getFocusScore() : null,
                     lConfused, lBored));
         }
 
