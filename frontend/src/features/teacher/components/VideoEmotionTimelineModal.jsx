@@ -188,51 +188,20 @@ export default function VideoEmotionTimelineModal({
       : 0
 
   return (
-    <div className="modal-overlay" onClick={onClose} style={{ backdropFilter: 'blur(6px)', zIndex: 1100 }}>
+    <div className="modal-overlay vet-modal-overlay" onClick={onClose}>
       <div
-        className="modal-panel"
-        style={{
-          maxWidth: 960,
-          width: '95%',
-          maxHeight: '92vh',
-          borderRadius: 16,
-          boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.25)',
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-        }}
+        className="modal-panel vet-modal-panel"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div
-          className="modal-header"
-          style={{
-            padding: '18px 24px',
-            borderBottom: '1px solid var(--border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: 'var(--surface)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 'var(--radius, 8px)',
-                background: 'var(--accent-soft, rgba(37, 99, 235, 0.08))',
-                border: '1px solid var(--border)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--accent)',
-              }}
-            >
+        <div className="modal-header vet-modal-header">
+          <div className="vet-modal-brand">
+            <div className="vet-modal-icon">
               <BarChart3 size={20} />
             </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>
+            <div className="vet-modal-heading">
+              <div className="vet-modal-title-row">
+                <h3 className="vet-modal-title">
                   Biểu đồ Mốc Thời gian Cảm xúc Video
                 </h3>
                 {data?.videoDurationSec ? (
@@ -250,14 +219,14 @@ export default function VideoEmotionTimelineModal({
                   </span>
                 ) : null}
               </div>
-              <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--text-dim)' }}>
+              <p className="vet-modal-subtitle">
                 {lessonTitle || data?.lessonTitle || 'Bài giảng Video'} •{' '}
                 <span style={{ fontWeight: 500, color: 'var(--text)' }}>{data?.courseTitle || 'Khóa học'}</span>
               </p>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="vet-modal-duration-wrap">
             {/* Nút điều chỉnh thời lượng video */}
             {!isEditingDuration ? (
               <button
@@ -267,14 +236,14 @@ export default function VideoEmotionTimelineModal({
                   setCustomMinutesInput(totalVideoDurationSec > 0 ? (totalVideoDurationSec / 60).toFixed(1) : '23')
                   setIsEditingDuration(true)
                 }}
-                style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
                 title="Thay đổi thời lượng video nếu video link ngoài hiển thị chưa đúng"
               >
                 <Sliders size={12} />
                 <span>Thời lượng video</span>
               </button>
             ) : (
-              <form onSubmit={handleSaveCustomDuration} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <form onSubmit={handleSaveCustomDuration} className="vet-modal-duration-form">
                 <input
                   type="number"
                   step="0.5"
@@ -311,23 +280,15 @@ export default function VideoEmotionTimelineModal({
                 </button>
               </form>
             )}
-
-            <button onClick={onClose} className="modal-close" aria-label="Đóng">
-              <X size={18} />
-            </button>
           </div>
+
+          <button onClick={onClose} className="modal-close vet-modal-close" aria-label="Đóng">
+            <X size={18} />
+          </button>
         </div>
 
         {/* Modal Body */}
-        <div
-          className="modal-body"
-          style={{
-            padding: '20px 24px',
-            overflowY: 'auto',
-            flex: 1,
-            background: 'var(--bg)',
-          }}
-        >
+        <div className="modal-body vet-modal-body">
           {loading ? (
             <div style={{ padding: '70px 0', textAlign: 'center', color: 'var(--text-dim)' }}>
               <Sparkles size={36} className="spin" style={{ marginBottom: 12, color: 'var(--accent)' }} />
@@ -372,25 +333,9 @@ export default function VideoEmotionTimelineModal({
           ) : (
             <>
               {/* 3 Thẻ chỉ số tổng quan */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                  gap: 12,
-                  marginBottom: 18,
-                }}
-              >
+              <div className="vet-stats-grid">
                 {/* 1. Mức độ tập trung & hứng thú */}
-                <div
-                  style={{
-                    background: 'var(--surface)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 12,
-                    padding: '14px 16px',
-                    position: 'relative',
-                    overflow: 'hidden',
-                  }}
-                >
+                <div className="vet-stat-card">
                   <div style={{ height: 3, position: 'absolute', top: 0, left: 0, right: 0, background: 'var(--emotion-engaged)' }} />
                   <div style={{ fontSize: 12, color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
                     <TrendingUp size={14} style={{ color: 'var(--emotion-engaged)' }} /> Tập trung trung bình
@@ -416,16 +361,7 @@ export default function VideoEmotionTimelineModal({
                 </div>
 
                 {/* 2. Điểm bối rối cao nhất */}
-                <div
-                  style={{
-                    background: 'var(--surface)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 12,
-                    padding: '14px 16px',
-                    position: 'relative',
-                    overflow: 'hidden',
-                  }}
-                >
+                <div className="vet-stat-card">
                   <div style={{ height: 3, position: 'absolute', top: 0, left: 0, right: 0, background: 'var(--emotion-confused)' }} />
                   <div style={{ fontSize: 12, color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
                     <AlertCircle size={14} style={{ color: 'var(--emotion-confused)' }} /> Mốc Bối rối cao nhất
@@ -444,16 +380,7 @@ export default function VideoEmotionTimelineModal({
                 </div>
 
                 {/* 3. Điểm mất tập trung cao nhất */}
-                <div
-                  style={{
-                    background: 'var(--surface)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 12,
-                    padding: '14px 16px',
-                    position: 'relative',
-                    overflow: 'hidden',
-                  }}
-                >
+                <div className="vet-stat-card">
                   <div style={{ height: 3, position: 'absolute', top: 0, left: 0, right: 0, background: 'var(--emotion-bored)' }} />
                   <div style={{ fontSize: 12, color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
                     <Frown size={14} style={{ color: 'var(--emotion-bored)' }} /> Mốc Mất tập trung nhất
@@ -473,25 +400,13 @@ export default function VideoEmotionTimelineModal({
               </div>
 
               {/* Khung hợp nhất: Chi tiết Mốc (trên) -> Toàn cảnh Phân bổ Cảm xúc (giữa) -> Lọc & Danh sách mốc (dưới) */}
-              <div
-                style={{
-                  background: 'var(--surface)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 14,
-                  padding: '16px 20px',
-                  marginBottom: 16,
-                  boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.04)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 16,
-                }}
-              >
+              <div className="vet-main-card">
                 {/* 1. Chi tiết mốc đang chọn (Segment Inspector) */}
                 {selectedSegment && (
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Clock size={16} style={{ color: 'var(--accent)' }} />
+                    <div className="vet-inspector-header">
+                      <div className="vet-inspector-title-group">
+                        <Clock size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
                         <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>
                           Chi tiết Mốc {selectedSegment.timeLabel}
                         </span>
@@ -534,7 +449,7 @@ export default function VideoEmotionTimelineModal({
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                      <div className="vet-inspector-samples">
                         {selectedSegment.totalSamples > 0 ? (
                           <span>Thu nhận <strong>{selectedSegment.totalSamples}</strong> mẫu khung hình</span>
                         ) : (
@@ -544,14 +459,7 @@ export default function VideoEmotionTimelineModal({
                     </div>
 
                     {selectedSegment.totalSamples > 0 ? (
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
-                          gap: 10,
-                          fontSize: 12,
-                        }}
-                      >
+                      <div className="vet-metrics-grid">
                         <div style={{ background: 'var(--emotion-engaged-soft)', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--emotion-engaged-border)' }}>
                           <div style={{ color: 'var(--emotion-engaged)', fontSize: 12, fontWeight: 600 }}>TẬP TRUNG CAO</div>
                           <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--emotion-engaged)', marginTop: 2 }}>
@@ -596,9 +504,9 @@ export default function VideoEmotionTimelineModal({
 
                 {/* 2. Thanh Toàn cảnh Video (Heat Track) 00:00 -> hết video */}
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <Video size={16} style={{ color: 'var(--accent)' }} />
+                  <div className="vet-track-header">
+                    <div className="vet-track-title-group">
+                      <Video size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
                       <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
                         Toàn cảnh Phân bổ Cảm xúc dọc theo Video (00:00 - {formatSeconds(totalVideoDurationSec)})
                       </span>
@@ -663,16 +571,7 @@ export default function VideoEmotionTimelineModal({
                   </div>
 
                   {/* Các mốc thời gian đánh dấu phía dưới dải vạch */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      marginTop: 6,
-                      fontSize: 12,
-                      color: 'var(--text-muted)',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
+                  <div className="vet-track-ticks">
                     <span>00:00</span>
                     <span>{formatSeconds(Math.round(totalVideoDurationSec * 0.25))}</span>
                     <span>{formatSeconds(Math.round(totalVideoDurationSec * 0.5))}</span>
@@ -687,21 +586,13 @@ export default function VideoEmotionTimelineModal({
                 {/* 3. Danh sách từng mốc 30 giây kèm bộ lọc */}
                 <div>
                   {/* Bộ lọc tab */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      marginBottom: 12,
-                      flexWrap: 'wrap',
-                      gap: 10,
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-                      <Filter size={14} style={{ color: 'var(--text-dim)' }} />
+                  <div className="vet-filter-toolbar">
+                    <div className="vet-filter-pills">
+                      <Filter size={14} style={{ color: 'var(--text-dim)', flexShrink: 0 }} />
                       <span style={{ fontWeight: 600, color: 'var(--text)' }}>Lọc mốc:</span>
                       <button
                         type="button"
+                        className="vet-filter-btn"
                         onClick={() => setFilterMode('ALL')}
                         style={{
                           padding: '4px 10px',
@@ -718,6 +609,7 @@ export default function VideoEmotionTimelineModal({
                       </button>
                       <button
                         type="button"
+                        className="vet-filter-btn"
                         onClick={() => setFilterMode('PROBLEM')}
                         style={{
                           padding: '4px 10px',
@@ -737,6 +629,7 @@ export default function VideoEmotionTimelineModal({
                       </button>
                       <button
                         type="button"
+                        className="vet-filter-btn"
                         onClick={() => setFilterMode('GOOD')}
                         style={{
                           padding: '4px 10px',
@@ -756,6 +649,7 @@ export default function VideoEmotionTimelineModal({
                       </button>
                       <button
                         type="button"
+                        className="vet-filter-btn"
                         onClick={() => setFilterMode('UNWATCHED')}
                         style={{
                           padding: '4px 10px',
@@ -798,14 +692,7 @@ export default function VideoEmotionTimelineModal({
                   {/* Danh sách các mốc thời gian dạng cuộn mượt */}
                   <div
                     ref={segmentListRef}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6,
-                      maxHeight: 280,
-                      overflowY: 'auto',
-                      paddingRight: 6,
-                    }}
+                    className="vet-segment-list"
                   >
                   {filteredSegments.length === 0 ? (
                     <div style={{ padding: '30px 0', textAlign: 'center', color: 'var(--text-dim)', fontSize: 14 }}>
@@ -820,15 +707,9 @@ export default function VideoEmotionTimelineModal({
                         <div
                           key={idx}
                           id={`timeline-seg-${seg.startSec}`}
+                          className="vet-segment-row"
                           onClick={() => setSelectedSegment(seg)}
                           style={{
-                            display: 'grid',
-                            gridTemplateColumns: '120px 1fr 140px',
-                            alignItems: 'center',
-                            gap: 14,
-                            padding: '8px 12px',
-                            borderRadius: 10,
-                            cursor: 'pointer',
                             background: isSelected
                               ? 'var(--accent-soft, rgba(37, 99, 235, 0.08))'
                               : seg.isProblematic
@@ -839,36 +720,23 @@ export default function VideoEmotionTimelineModal({
                               : seg.isProblematic
                               ? '1px solid rgba(239, 68, 68, 0.2)'
                               : '1px solid var(--border)',
-                            transition: 'all 0.15s ease',
                           }}
                         >
                           {/* Cột 1: Thời gian */}
                           <div
+                            className="vet-segment-time"
                             style={{
-                              fontSize: 12,
                               fontWeight: isSelected ? 700 : 500,
                               color: isSelected ? 'var(--accent)' : 'var(--text)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              fontVariantNumeric: 'tabular-nums',
                             }}
                           >
-                            <Clock size={13} style={{ color: isSelected ? 'var(--accent)' : 'var(--text-dim)' }} />
+                            <Clock size={13} style={{ color: isSelected ? 'var(--accent)' : 'var(--text-dim)', flexShrink: 0 }} />
                             <span>{seg.timeLabel}</span>
                           </div>
 
                           {/* Cột 2: Thanh phân bổ tỷ lệ phần trăm */}
                           {seg.totalSamples > 0 ? (
-                            <div
-                              style={{
-                                height: 16,
-                                borderRadius: 5,
-                                background: 'var(--surface-2)',
-                                overflow: 'hidden',
-                                display: 'flex',
-                              }}
-                            >
+                            <div className="vet-segment-bar">
                               {seg.engagedPercent > 0 && (
                                 <div
                                   style={{ width: `${seg.engagedPercent}%`, background: 'var(--good, #10b981)' }}
@@ -901,25 +769,13 @@ export default function VideoEmotionTimelineModal({
                               )}
                             </div>
                           ) : (
-                            <div
-                              style={{
-                                height: 16,
-                                borderRadius: 5,
-                                background: 'repeating-linear-gradient(45deg, var(--surface-2), var(--surface-2) 6px, var(--border) 6px, var(--border) 12px)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: 10,
-                                color: 'var(--text-muted)',
-                                fontWeight: 500,
-                              }}
-                            >
+                            <div className="vet-segment-empty-bar">
                               Chưa có dữ liệu học viên xem đoạn này
                             </div>
                           )}
 
                           {/* Cột 3: Trạng thái & nhãn */}
-                          <div style={{ textAlign: 'right' }}>
+                          <div className="vet-segment-status">
                             {seg.totalSamples === 0 ? (
                               <span
                                 className="badge"
@@ -986,14 +842,7 @@ export default function VideoEmotionTimelineModal({
             </div>
 
               {/* Khuyến nghị Sư phạm AI */}
-              <div
-                style={{
-                  background: 'rgba(37, 99, 235, 0.04)',
-                  border: '1px solid rgba(37, 99, 235, 0.2)',
-                  borderRadius: 14,
-                  padding: '16px 20px',
-                }}
-              >
+              <div className="vet-reco-card">
                 <div
                   style={{
                     display: 'flex',
@@ -1005,7 +854,7 @@ export default function VideoEmotionTimelineModal({
                     marginBottom: 8,
                   }}
                 >
-                  <Lightbulb size={18} /> Khuyến nghị Sư phạm từ AI Analytics:
+                  <Lightbulb size={18} style={{ flexShrink: 0 }} /> Khuyến nghị Sư phạm từ AI Analytics:
                 </div>
                 <ul
                   style={{
@@ -1028,16 +877,7 @@ export default function VideoEmotionTimelineModal({
         </div>
 
         {/* Footer */}
-        <div
-          className="modal-footer"
-          style={{
-            padding: '14px 24px',
-            borderTop: '1px solid var(--border)',
-            display: 'flex',
-            justifyContent: 'flex-end',
-            background: 'var(--surface)',
-          }}
-        >
+        <div className="modal-footer vet-modal-footer">
           <button type="button" className="btn secondary sm" onClick={onClose}>
             Đóng
           </button>

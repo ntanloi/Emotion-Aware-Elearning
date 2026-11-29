@@ -631,6 +631,618 @@ body {
   }
 }
 
+.teacher-emotion-course-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 20px;
+  background: var(--surface-1, #ffffff);
+  padding: 16px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.teacher-emotion-course-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 500px;
+  min-width: 0;
+}
+
+.teacher-emotion-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 8px 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.teacher-emotion-course-divider {
+  height: 32px;
+  width: 1px;
+  background: var(--border-subtle, #e2e8f0);
+  flex-shrink: 0;
+}
+
+.teacher-emotion-course-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.teacher-emotion-course-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-dim, #64748b);
+  font-weight: 600;
+  margin-bottom: 3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.4;
+}
+
+.teacher-emotion-course-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.teacher-emotion-course-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.teacher-emotion-course-level {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: rgba(99, 102, 241, 0.12);
+  color: var(--accent, #2563eb);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.teacher-emotion-course-switcher {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.teacher-emotion-switcher-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-dim, #64748b);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.teacher-emotion-course-select {
+  height: 38px;
+  min-width: 240px;
+  max-width: 340px;
+  padding: 0 36px 0 12px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 768px) {
+  .teacher-emotion-course-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 14px;
+  }
+
+  .teacher-emotion-course-main {
+    flex-direction: column;
+    align-items: stretch;
+    flex: 0 0 auto;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .teacher-emotion-back-btn {
+    align-self: flex-start;
+  }
+
+  .teacher-emotion-course-divider {
+    width: 100%;
+    height: 1px;
+  }
+
+  .teacher-emotion-course-title {
+    font-size: 15px;
+    line-height: 1.35;
+  }
+
+  .teacher-emotion-course-switcher {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-subtle, #e2e8f0);
+  }
+
+  .teacher-emotion-course-select {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+}
+
+/* ==========================================================================
+   MODAL BIỂU ĐỒ MỐC THỜI GIAN CẢM XÚC VIDEO (Responsive Desktop & Mobile)
+   ========================================================================== */
+.modal-overlay.vet-modal-overlay {
+  backdrop-filter: blur(6px);
+  z-index: 1100;
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+.modal-panel.vet-modal-panel {
+  max-width: 960px;
+  width: 95%;
+  max-height: 92vh;
+  border-radius: 16px;
+  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.modal-header.vet-modal-header {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--surface, #ffffff);
+  flex-shrink: 0;
+}
+
+.vet-modal-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+
+.vet-modal-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius, 8px);
+  background: var(--accent-soft, rgba(37, 99, 235, 0.08));
+  border: 1px solid var(--border, #e2e8f0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent, #2563eb);
+  flex-shrink: 0;
+}
+
+.vet-modal-heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.vet-modal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vet-modal-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.vet-modal-subtitle {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--text-dim, #64748b);
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+.vet-modal-duration-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vet-modal-duration-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.vet-modal-close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-body.vet-modal-body {
+  padding: 20px 24px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1;
+  min-height: 0;
+  background: var(--bg, #f8fafc);
+}
+
+.vet-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.vet-stat-card {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 12px;
+  padding: 14px 16px;
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.vet-main-card {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.vet-inspector-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.vet-inspector-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.vet-inspector-samples {
+  font-size: 12px;
+  color: var(--text-dim, #64748b);
+}
+
+.vet-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 10px;
+  font-size: 12px;
+}
+
+.vet-metrics-grid > * {
+  min-width: 0;
+}
+
+.vet-track-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+}
+
+.vet-track-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.vet-track-ticks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-muted, #64748b);
+  font-variant-numeric: tabular-nums;
+}
+
+.vet-filter-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.vet-filter-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.vet-filter-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.vet-segment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+}
+
+.vet-segment-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 150px;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.vet-segment-time {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.vet-segment-bar {
+  height: 16px;
+  border-radius: 5px;
+  background: var(--surface-2, #f1f5f9);
+  overflow: hidden;
+  display: flex;
+  min-width: 0;
+}
+
+.vet-segment-empty-bar {
+  height: 16px;
+  border-radius: 5px;
+  background: repeating-linear-gradient(45deg, var(--surface-2, #f1f5f9), var(--surface-2, #f1f5f9) 6px, var(--border, #e2e8f0) 6px, var(--border, #e2e8f0) 12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--text-muted, #64748b);
+  font-weight: 500;
+  min-width: 0;
+}
+
+.vet-segment-status {
+  text-align: right;
+  min-width: 0;
+}
+
+.vet-reco-card {
+  background: rgba(37, 99, 235, 0.04);
+  border: 1px solid rgba(37, 99, 235, 0.2);
+  border-radius: 14px;
+  padding: 16px 20px;
+  overflow-wrap: break-word;
+}
+
+.modal-footer.vet-modal-footer {
+  padding: 14px 24px;
+  margin-top: 0;
+  border-top: 1px solid var(--border, #e2e8f0);
+  display: flex;
+  justify-content: flex-end;
+  background: var(--surface, #ffffff);
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .modal-overlay.vet-modal-overlay {
+    padding: 12px;
+  }
+
+  .modal-panel.vet-modal-panel {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+  }
+}
+
+@media (max-width: 640px) {
+  .modal-overlay.vet-modal-overlay {
+    padding: 8px;
+  }
+
+  .modal-panel.vet-modal-panel {
+    width: 100%;
+    max-width: 100%;
+    max-height: 94dvh;
+    border-radius: 14px;
+  }
+
+  .vet-modal-panel .badge {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.3;
+  }
+
+  .modal-header.vet-modal-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand close"
+      "duration duration";
+    align-items: start;
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .vet-modal-brand {
+    grid-area: brand;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .vet-modal-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .vet-modal-title {
+    font-size: 15px;
+  }
+
+  .vet-modal-close {
+    grid-area: close;
+    width: 32px;
+    height: 32px;
+  }
+
+  .vet-modal-duration-wrap {
+    grid-area: duration;
+    width: 100%;
+  }
+
+  .modal-body.vet-modal-body {
+    padding: 12px 14px;
+  }
+
+  .vet-stats-grid {
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .vet-stat-card {
+    padding: 12px 14px;
+  }
+
+  .vet-main-card {
+    padding: 14px;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+
+  .vet-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .vet-metrics-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .vet-track-ticks {
+    font-size: 11px;
+  }
+
+  .vet-segment-list {
+    max-height: 320px;
+    padding-right: 2px;
+  }
+
+  .vet-segment-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "time status"
+      "bar bar";
+    gap: 8px 10px;
+    padding: 10px 12px;
+  }
+
+  .vet-segment-time {
+    grid-area: time;
+  }
+
+  .vet-segment-status {
+    grid-area: status;
+  }
+
+  .vet-segment-bar,
+  .vet-segment-empty-bar {
+    grid-area: bar;
+    width: 100%;
+  }
+
+  .vet-segment-empty-bar {
+    height: auto;
+    min-height: 20px;
+    padding: 2px 8px;
+    text-align: center;
+  }
+
+  .vet-reco-card {
+    padding: 14px;
+  }
+
+  .modal-footer.vet-modal-footer {
+    padding: 12px 14px;
+  }
+}
+
 
 
 

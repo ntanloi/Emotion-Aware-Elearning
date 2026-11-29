@@ -1551,87 +1551,35 @@ export default function TeacherDashboardPage() {
               /* --- LEVEL 2: CHI TIẾT BÀI GIẢNG VIDEO CỦA KHÓA HỌC ĐÃ CHỌN --- */
               <div>
                 {/* Navigation Bar */}
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 16,
-                  marginBottom: 20,
-                  background: 'var(--surface-1, #fff)',
-                  padding: '16px 20px',
-                  borderRadius: 14,
-                  border: '1px solid var(--border-subtle)',
-                  boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: '1 1 500px', minWidth: 0 }}>
+                <div className="teacher-emotion-course-bar">
+                  <div className="teacher-emotion-course-main">
                     <button
                       type="button"
-                      className="btn sm secondary"
+                      className="btn sm secondary teacher-emotion-back-btn"
                       onClick={() => {
                         setSelectedCourseForEmotion(null)
                         setSearchTerm('')
-                      }}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        fontWeight: 600,
-                        fontSize: 13,
-                        padding: '8px 14px',
-                        whiteSpace: 'nowrap',
-                        flexShrink: 0,
-                        borderRadius: 8,
-                        cursor: 'pointer',
                       }}
                     >
                       <ArrowLeft size={16} />
                       <span>Danh sách khóa học</span>
                     </button>
 
-                    <div style={{ height: 32, width: 1, background: 'var(--border-subtle)', flexShrink: 0 }} />
+                    <div className="teacher-emotion-course-divider" />
 
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{
-                        fontSize: 11,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.5px',
-                        color: 'var(--text-dim)',
-                        fontWeight: 600,
-                        marginBottom: 3,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6
-                      }}>
-                        <BookOpen size={13} color="var(--accent)" />
+                    <div className="teacher-emotion-course-meta">
+                      <div className="teacher-emotion-course-label">
+                        <BookOpen size={13} color="var(--accent)" style={{ flexShrink: 0 }} />
                         <span>Đang xem phân tích cảm xúc khóa học</span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <div className="teacher-emotion-course-title-row">
                         <span
-                          style={{
-                            fontSize: 16,
-                            fontWeight: 700,
-                            color: 'var(--text)',
-                            lineHeight: 1.3,
-                          }}
+                          className="teacher-emotion-course-title"
                           title={selectedCourseForEmotion.title}
                         >
                           {selectedCourseForEmotion.title}
                         </span>
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            fontSize: 11,
-                            fontWeight: 600,
-                            padding: '2px 10px',
-                            borderRadius: 12,
-                            background: 'rgba(99, 102, 241, 0.12)',
-                            color: 'var(--accent)',
-                            whiteSpace: 'nowrap',
-                            flexShrink: 0,
-                          }}
-                        >
+                        <span className="teacher-emotion-course-level">
                           {selectedCourseForEmotion.level || 'Beginner'}
                         </span>
                       </div>
@@ -1639,20 +1587,12 @@ export default function TeacherDashboardPage() {
                   </div>
 
                   {/* Dropdown đổi nhanh khóa học khác */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-                    <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-dim)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  <div className="teacher-emotion-course-switcher">
+                    <span className="teacher-emotion-switcher-label">
                       Chuyển khóa học:
                     </span>
                     <select
-                      className="teacher-select"
-                      style={{
-                        height: 38,
-                        minWidth: 240,
-                        maxWidth: 340,
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
+                      className="teacher-select teacher-emotion-course-select"
                       value={selectedCourseForEmotion.courseId}
                       onChange={(e) => {
                         const found = data?.courses?.find((c) => c.courseId === e.target.value)

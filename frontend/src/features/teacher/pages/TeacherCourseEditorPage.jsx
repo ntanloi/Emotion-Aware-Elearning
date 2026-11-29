@@ -175,22 +175,22 @@ export default function TeacherCourseEditorPage() {
           </span>
         </div>
 
-        <div className="course-editor-actions">
+        <div className={`course-editor-actions${isEdit ? ' is-edit' : ' is-create'}`}>
           <button
             type="button"
-            className="btn secondary"
+            className="btn secondary course-editor-btn-back"
             onClick={() => navigate(backTarget)}
             disabled={saving}
           >
-            Quay lại
+            <ArrowLeft size={15} />
+            <span>Quay lại</span>
           </button>
           {isEdit && (
             <Link
               to={`/courses/${courseId}`}
               target="_blank"
-              className="btn secondary"
+              className="btn secondary course-editor-btn-preview"
               title="Xem trang hiển thị phía học viên"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Eye size={15} />
               <span>Xem trang học viên</span>
@@ -198,10 +198,9 @@ export default function TeacherCourseEditorPage() {
           )}
           <button
             type="button"
-            className="btn"
+            className="btn course-editor-btn-save"
             onClick={handleSubmit}
             disabled={saving || isPendingApproval}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
             <Save size={16} />
             <span>{saving ? 'Đang lưu...' : isEdit ? 'Lưu thay đổi' : 'Tạo khoá học'}</span>
