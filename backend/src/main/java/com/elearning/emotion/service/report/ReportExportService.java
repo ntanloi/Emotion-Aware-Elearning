@@ -77,7 +77,9 @@ public class ReportExportService {
                     : LocalDateTime.now(ReportCalculationService.VN_ZONE);
             long sec = reportCalculationService.getEffectiveStudySeconds(s);
             double minutes = Math.round((sec / 60.0) * 10.0) / 10.0;
-            String focusStr = s.getFocusScore() != null ? String.valueOf(s.getFocusScore()) : "";
+            String focusStr = (Boolean.TRUE.equals(s.getHasCameraPermission()) && s.getFocusScore() != null)
+                    ? String.valueOf(s.getFocusScore())
+                    : "";
             String courseTitle = s.getContentItem().getCourse() != null ? s.getContentItem().getCourse().getTitle() : "";
             rows.add(new ActivityRow(vnTime, "Video bài giảng", s.getContentItem().getTitle(), courseTitle, minutes, focusStr, ""));
         }

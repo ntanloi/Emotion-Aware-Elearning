@@ -70,6 +70,7 @@ public class StudentReportService {
         int totalSessions = sessions.size();
 
         List<Float> validFocusList = sessions.stream()
+                .filter(s -> Boolean.TRUE.equals(s.getHasCameraPermission()))
                 .map(LearningSession::getFocusScore)
                 .filter(Objects::nonNull)
                 .toList();
@@ -119,7 +120,11 @@ public class StudentReportService {
             List<Attempt> dAttempts = attemptsByDate.getOrDefault(d, Collections.emptyList());
 
             long dSeconds = dSessions.stream().mapToLong(reportCalculationService::getEffectiveStudySeconds).sum();
-            List<Float> dFocusList = dSessions.stream().map(LearningSession::getFocusScore).filter(Objects::nonNull).toList();
+            List<Float> dFocusList = dSessions.stream()
+                    .filter(s -> Boolean.TRUE.equals(s.getHasCameraPermission()))
+                    .map(LearningSession::getFocusScore)
+                    .filter(Objects::nonNull)
+                    .toList();
             Double dAvgFocus = dFocusList.isEmpty() ? null
                     : Math.round(dFocusList.stream().mapToDouble(Float::doubleValue).average().orElse(0.0) * 10.0) / 10.0;
 
@@ -139,7 +144,7 @@ public class StudentReportService {
     }
 
     /**
-     * Tab 2: Danh sách video bài giảng kèm cảm xúc & tập trung
+     * Tab 2: Danh sách video bài giảng kèm cảm xúc & tập trung (chỉ gồm các phiên có bật camera)
      */
     public List<StudentLessonEmotionSummaryDto> getLessonEmotionSummaries(String userId, Integer days, String courseId) {
         int rangeDays = (days == null || days <= 0) ? 30 : days;
@@ -156,8 +161,9 @@ public class StudentReportService {
                     .toList();
         }
 
+        // Chỉ giữ lại những phiên học có bật camera cho tab Cảm xúc
         Map<String, List<LearningSession>> grouped = sessions.stream()
-                .filter(s -> s.getContentItem() != null)
+                .filter(s -> s.getContentItem() != null && Boolean.TRUE.equals(s.getHasCameraPermission()))
                 .collect(Collectors.groupingBy(s -> s.getContentItem().getId(), LinkedHashMap::new, Collectors.toList()));
 
         List<StudentLessonEmotionSummaryDto> result = new ArrayList<>();
@@ -175,8 +181,11 @@ public class StudentReportService {
                     .orElse(null);
             String lastStudiedAtStr = lastSessionTime != null ? lastSessionTime.format(TIME_FMT) : "";
 
-            // Lấy session_bucket_stats cá nhân cho item này
-            List<BucketAggProjection> buckets = sessionBucketStatsRepository.aggregateByUserIdAndContentItemId(userId, contentItemId);
+            List<String> sIds = itemSessions.stream().map(LearningSession::getId).toList();
+            // Chỉ tổng hợp dữ liệu cảm xúc thuộc đúng các phiên có bật camera trong khoảng thời gian lọc
+            List<BucketAggProjection> buckets = sIds.isEmpty()
+                    ? List.of()
+                    : sessionBucketStatsRepository.aggregateBySessionIdIn(sIds);
 
             long totalSamples = 0;
             long engaged = 0;
@@ -208,8 +217,9 @@ public class StudentReportService {
             var metrics = reportCalculationService.calculateMetrics(totalSamples, engaged, interested, neutral, confused, bored, noFace);
 
             // Gợi ý thích ứng
-            List<String> sIds = itemSessions.stream().map(LearningSession::getId).toList();
-            List<AdaptiveSuggestion> suggestions = adaptiveSuggestionRepository.findBySessionIdIn(sIds);
+            List<AdaptiveSuggestion> suggestions = sIds.isEmpty()
+                    ? List.of()
+                    : adaptiveSuggestionRepository.findBySessionIdIn(sIds);
             int sugCount = suggestions.size();
             int acceptedCount = (int) suggestions.stream().filter(s -> Boolean.TRUE.equals(s.getWasAccepted())).count();
 
@@ -248,7 +258,14 @@ public class StudentReportService {
                 ? item.getVideoMedia().getDurationSec()
                 : null;
 
-        List<BucketAggProjection> buckets = sessionBucketStatsRepository.aggregateByUserIdAndContentItemId(userId, contentItemId);
+        List<LearningSession> userSessions = learningSessionRepository.findByUserIdAndContentItemIdOrderByStartTimeDesc(userId, contentItemId)
+                .stream()
+                .filter(s -> Boolean.TRUE.equals(s.getHasCameraPermission()))
+                .toList();
+        List<String> sIds = userSessions.stream().map(LearningSession::getId).toList();
+        List<BucketAggProjection> buckets = sIds.isEmpty()
+                ? List.of()
+                : sessionBucketStatsRepository.aggregateBySessionIdIn(sIds);
 
         long totalSamples = 0;
         long engaged = 0;
@@ -316,14 +333,14 @@ public class StudentReportService {
         List<ReviewSegmentDto> reviewSegments = mergeReviewCandidates(reviewCandidates);
 
         // Gợi ý thích ứng
-        List<LearningSession> userSessions = learningSessionRepository.findByUserIdAndContentItemIdOrderByStartTimeDesc(userId, contentItemId);
-        List<String> sIds = userSessions.stream().map(LearningSession::getId).toList();
         List<AdaptiveSuggestion> suggestions = sIds.isEmpty() ? List.of() : adaptiveSuggestionRepository.findBySessionIdIn(sIds);
         int sugCount = suggestions.size();
         int acceptedCount = (int) suggestions.stream().filter(s -> Boolean.TRUE.equals(s.getWasAccepted())).count();
 
         List<String> notes = new ArrayList<>();
-        if (!reviewSegments.isEmpty()) {
+        if (totalSamples == 0) {
+            notes.add("Chưa có dữ liệu cảm xúc từ camera cho bài giảng này.");
+        } else if (!reviewSegments.isEmpty()) {
             notes.add("Hệ thống phát hiện " + reviewSegments.size() + " đoạn video bạn có dấu hiệu bối rối hoặc mất tập trung. Bạn có thể nhấn 'Xem lại đoạn này' để nhảy thẳng đến mốc thời gian đó.");
         } else {
             notes.add("Bạn duy trì mức độ hiểu bài và tập trung rất tốt trong toàn bộ bài giảng này!");

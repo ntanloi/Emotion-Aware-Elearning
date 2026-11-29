@@ -89,9 +89,14 @@ public class LearningSessionService {
     /** H5 Item 5: Ghi nhận sự đồng ý/từ chối bật camera kèm phiên bản chính sách dữ liệu */
     public LearningSession setCameraPermission(String sessionId, boolean granted, String consentVersion, String userId) {
         LearningSession session = getOrThrow(sessionId, userId);
-        session.setHasCameraPermission(granted);
+        boolean alreadyGranted = Boolean.TRUE.equals(session.getHasCameraPermission());
+        session.setHasCameraPermission(granted || alreadyGranted);
         session.setStatus("LEARNING");
         session.setCameraChoice(granted ? "ON" : "OFF");
+
+        if (!granted) {
+            slidingWindowCache.removeSession(sessionId);
+        }
 
         if (granted && rewardProps.isTrackingEnabled()) {
             String attemptId = attemptService.openOrGet(userId, session.getContentItem().getId());
@@ -142,7 +147,7 @@ public class LearningSessionService {
         } catch (Exception ex) {
             log.warn("Không flush được hàng đợi log cảm xúc trước khi chốt phiên {}: {}", sessionId, ex.toString());
         }
-        session.setFocusScore(computeFocusScore(sessionId));
+        session.setFocusScore(computeFocusScore(session));
         faceLostTracker.clear(sessionId);
 
         // Cập nhật lần cuối thời gian học thực tế active_seconds
@@ -213,20 +218,24 @@ public class LearningSessionService {
 
     /**
      * Giai doan 8 & Phase R0: Tinh diem tap trung trung binh (engagement_score) cua ca buoi hoc.
-     * Uu tien doc tu session_bucket_stats da duoc dong bo, chong mat du lieu khi xoa emotion_logs cu.
+     * Phien khong bat camera hoac khong co mau hop le tra ve null de khong lam sai lech bao cao.
      */
-    private float computeFocusScore(String sessionId) {
+    private Float computeFocusScore(LearningSession session) {
+        if (session == null || !Boolean.TRUE.equals(session.getHasCameraPermission())) {
+            return null;
+        }
+        String sessionId = session.getId();
         var totals = sessionBucketStatsRepository.getTotalsBySessionId(sessionId);
         if (totals != null && totals.getTotal() != null && totals.getTotal() > 0) {
             var metrics = reportCalculationService.calculateMetrics(totals);
-            return (float) metrics.focusScore();
+            return metrics.validSamples() > 0 ? (float) metrics.focusScore() : null;
         }
 
         // Fallback: tinh tu emotion_logs thuc thoi neu bucket chua duoc flush
         List<EmotionLog> validLogs = emotionLogRepository
                 .findBySessionIdAndConfidenceScoreGreaterThanEqual(sessionId, 0.5f);
 
-        if (validLogs.isEmpty()) return 0f;
+        if (validLogs.isEmpty()) return null;
 
         long engagedCount = validLogs.stream().filter(l -> "ENGAGED".equalsIgnoreCase(l.getLearningState())).count();
         long interestedCount = validLogs.stream().filter(l -> "INTERESTED".equalsIgnoreCase(l.getLearningState())).count();
@@ -238,7 +247,7 @@ public class LearningSessionService {
         var metrics = reportCalculationService.calculateMetrics(
                 validLogs.size(), engagedCount, interestedCount, neutralCount, confusedCount, boredCount, noFaceCount
         );
-        return (float) metrics.focusScore();
+        return metrics.validSamples() > 0 ? (float) metrics.focusScore() : null;
     }
 
     /**

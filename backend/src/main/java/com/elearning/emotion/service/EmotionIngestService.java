@@ -243,6 +243,9 @@ public class EmotionIngestService {
         if (session.getEndTime() != null || "FINISHED".equals(session.getStatus()) || "ABANDONED".equals(session.getStatus())) {
             throw new IllegalStateException("Phiên học đã kết thúc, không thể gửi thêm dữ liệu cảm xúc");
         }
+        if (!Boolean.TRUE.equals(session.getHasCameraPermission()) || "OFF".equalsIgnoreCase(session.getCameraChoice())) {
+            throw new IllegalStateException("Phiên học này không bật camera nên không ghi nhận dữ liệu cảm xúc");
+        }
         return session;
     }
 }

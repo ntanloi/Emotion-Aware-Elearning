@@ -112,6 +112,23 @@ public interface SessionBucketStatsRepository extends JpaRepository<SessionBucke
     List<BucketAggProjection> aggregateBySessionId(@Param("sessionId") String sessionId);
 
     @Query(value = """
+        SELECT bucket_index AS bucketIndex,
+               1 AS studentCount,
+               SUM(n_total) AS totalSamples,
+               SUM(n_confused) AS confusedCount,
+               SUM(n_bored) AS boredCount,
+               SUM(n_engaged) AS engagedCount,
+               SUM(n_interested) AS interestedCount,
+               SUM(n_neutral) AS neutralCount,
+               SUM(n_noface) AS noFaceCount
+        FROM session_bucket_stats
+        WHERE session_id IN (:sessionIds)
+        GROUP BY bucket_index
+        ORDER BY bucket_index ASC
+        """, nativeQuery = true)
+    List<BucketAggProjection> aggregateBySessionIdIn(@Param("sessionIds") List<String> sessionIds);
+
+    @Query(value = """
         SELECT COALESCE(SUM(n_total), 0) AS total,
                COALESCE(SUM(n_engaged), 0) AS engaged,
                COALESCE(SUM(n_interested), 0) AS interested,

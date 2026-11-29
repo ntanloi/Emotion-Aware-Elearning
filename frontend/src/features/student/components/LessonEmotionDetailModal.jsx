@@ -211,7 +211,7 @@ export default function LessonEmotionDetailModal({ contentItemId, lessonSummary,
                           : '#ef4444',
                     }}
                   >
-                    {displayFocusScore != null ? `${displayFocusScore}%` : 'Không có camera'}
+                    {displayFocusScore != null ? `${displayFocusScore}%` : 'Chưa đủ mẫu'}
                   </div>
                 </div>
 
