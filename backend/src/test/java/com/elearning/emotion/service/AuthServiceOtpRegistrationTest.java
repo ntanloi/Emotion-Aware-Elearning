@@ -3,6 +3,7 @@ package com.elearning.emotion.service;
 import com.elearning.emotion.dto.AuthResponse;
 import com.elearning.emotion.dto.RegisterRequest;
 import com.elearning.emotion.dto.ResetPasswordRequest;
+import com.elearning.emotion.dto.SendOtpRequest;
 import com.elearning.emotion.entity.EmailOtpVerification;
 import com.elearning.emotion.entity.User;
 import com.elearning.emotion.repository.EmailOtpVerificationRepository;
@@ -11,6 +12,10 @@ import com.elearning.emotion.repository.UserRepository;
 import com.elearning.emotion.security.AuthInfoCache;
 import com.elearning.emotion.security.JwtService;
 import com.elearning.emotion.security.RateLimiterService;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,6 +28,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -102,6 +108,83 @@ class AuthServiceOtpRegistrationTest {
         assertTrue(ex.getMessage().contains("đã được đăng ký"));
         verify(emailOtpVerificationRepository, never()).save(any());
         verify(emailService, never()).sendRegisterOtpEmail(any(), any(), any());
+    }
+
+    @Test
+    void testSendRegisterOtp_InvalidFullName_ThrowsException() {
+        List<String> invalidNames = List.of(
+                "",
+                "   ",
+                "Nguyễn Văn 1",
+                "Nguyễn @ Văn",
+                "Nguyễn-Văn",
+                "Nguyễn  Văn A",
+                " Nguyễn Văn A",
+                "Nguyễn Văn A "
+        );
+
+        for (String invalidName : invalidNames) {
+            assertThrows(IllegalArgumentException.class, () ->
+                    authService.sendRegisterOtp("user@gmail.com", invalidName, "127.0.0.1"),
+                    "Phải từ chối họ tên không hợp lệ: '" + invalidName + "'"
+            );
+        }
+
+        verify(userRepository, never()).existsByEmail(any());
+        verify(emailOtpVerificationRepository, never()).save(any());
+        verify(emailService, never()).sendRegisterOtpEmail(any(), any(), any());
+    }
+
+    @Test
+    void testSendRegisterOtp_NfdVietnameseFullName_NormalizedAndAccepted() {
+        String nfdName = "Nguye\u0302\u0303n Va\u0306n A\u0301nh";
+        String nfcName = "Nguyễn Văn Ánh";
+
+        when(userRepository.existsByEmail("user@gmail.com")).thenReturn(false);
+        when(emailOtpVerificationRepository.findByEmailAndTypeAndUsedFalse("user@gmail.com", "REGISTER"))
+                .thenReturn(List.of());
+        when(emailService.sendRegisterOtpEmail(eq("user@gmail.com"), eq(nfcName), anyString()))
+                .thenReturn(true);
+
+        Map<String, Object> result = authService.sendRegisterOtp("user@gmail.com", nfdName, "127.0.0.1");
+
+        assertEquals(true, result.get("success"));
+        verify(emailService).sendRegisterOtpEmail(eq("user@gmail.com"), eq(nfcName), anyString());
+    }
+
+    @Test
+    void testRegister_InvalidFullName_ThrowsException() {
+        RegisterRequest req = new RegisterRequest("Nguyen  Van A", "hocvien@gmail.com", "Secret123", "STUDENT", "123456");
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+                authService.register(req)
+        );
+
+        assertTrue(ex.getMessage().contains("chữ cái"));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void testRegisterAndSendOtpDtos_ValidateBlankAndMaxLengthFullName() {
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = factory.getValidator();
+
+            Set<ConstraintViolation<SendOtpRequest>> blankOtpViolations =
+                    validator.validate(new SendOtpRequest("user@gmail.com", "   "));
+            assertFalse(blankOtpViolations.isEmpty());
+
+            Set<ConstraintViolation<SendOtpRequest>> longOtpViolations =
+                    validator.validate(new SendOtpRequest("user@gmail.com", "A".repeat(101)));
+            assertFalse(longOtpViolations.isEmpty());
+
+            Set<ConstraintViolation<RegisterRequest>> longRegViolations =
+                    validator.validate(new RegisterRequest("A".repeat(101), "user@gmail.com", "Secret123", "STUDENT", "123456"));
+            assertFalse(longRegViolations.isEmpty());
+
+            Set<ConstraintViolation<SendOtpRequest>> validOtpViolations =
+                    validator.validate(new SendOtpRequest("user@gmail.com", "Nguyễn Văn A"));
+            assertTrue(validOtpViolations.isEmpty());
+        }
     }
 
     @Test

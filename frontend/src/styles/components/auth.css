@@ -613,6 +613,32 @@
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
   }
 
+  .auth-modern-input.is-invalid {
+    border-color: #ef4444;
+    background: #fef2f2;
+  }
+
+  .auth-modern-input.is-invalid:focus {
+    background: #ffffff;
+    border-color: #dc2626;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14);
+  }
+
+  .auth-modern-input-icon.is-invalid {
+    color: #ef4444;
+  }
+
+  .auth-modern-field-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 6px 0 0 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: #dc2626;
+  }
+
   .auth-modern-input.has-toggle {
     padding-right: 46px;
   }
