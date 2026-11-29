@@ -770,6 +770,9 @@
   align-items: center;
   gap: 8px;
   font-size: 13.5px;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
 }
 
 .course-editor-back-link {
@@ -779,6 +782,7 @@
   color: var(--text-dim);
   text-decoration: none;
   font-weight: 500;
+  flex-shrink: 0;
   transition: color 0.15s;
 }
 
@@ -795,6 +799,7 @@
   color: var(--text);
   font-weight: 600;
   max-width: 320px;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -804,6 +809,19 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+}
+
+.course-editor-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.course-editor-actions .btn svg {
+  flex-shrink: 0;
 }
 
 .course-editor-title-row {
@@ -1396,6 +1414,29 @@
 }
 
 @media (max-width: 768px) {
+  .course-editor-page {
+    padding: 14px 8px 48px;
+  }
+
+  .course-editor-header-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .course-editor-breadcrumb-current {
+    max-width: 100%;
+  }
+
+  .course-editor-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .course-editor-actions .btn {
+    min-height: 40px;
+  }
+
   .teacher-toolbar {
     flex-direction: column;
     align-items: flex-start;
@@ -1418,6 +1459,71 @@
 }
 
 @media (max-width: 640px) {
+  .course-editor-page {
+    padding: 4px 2px 36px;
+  }
+
+  .course-editor-header-bar {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .course-editor-main-title {
+    font-size: 22px;
+  }
+
+  .course-editor-subtitle {
+    font-size: 13.5px;
+  }
+
+  .course-editor-title-row {
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+  }
+
+  .course-editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .course-editor-actions .btn {
+    height: 40px;
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+    white-space: nowrap;
+    box-sizing: border-box;
+  }
+
+  .course-editor-actions.is-edit .course-editor-btn-back {
+    flex: 1 1 auto;
+  }
+
+  .course-editor-actions.is-edit .course-editor-btn-preview {
+    flex: 2 1 auto;
+  }
+
+  .course-editor-actions.is-edit .course-editor-btn-save {
+    flex: 1 0 100%;
+    width: 100%;
+    height: 42px;
+    min-height: 42px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .course-editor-actions.is-create .course-editor-btn-back {
+    flex: 1 1 auto;
+  }
+
+  .course-editor-actions.is-create .course-editor-btn-save {
+    flex: 2 1 auto;
+    font-weight: 600;
+  }
+
   .teacher-course-grid {
     grid-template-columns: 1fr;
     gap: 14px;
