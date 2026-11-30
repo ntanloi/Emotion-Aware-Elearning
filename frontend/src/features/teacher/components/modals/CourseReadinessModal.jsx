@@ -3,6 +3,11 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { getCourseReadiness } from '@teacher/api/teacher.js'
 import { useSubmitCourse } from '@teacher/hooks/useTeacherCourses.js'
+import { listContentItems } from '@shared/api/contentItems.js'
+import {
+  resolveReadinessJumpTarget,
+  resolveSectionContinueTarget,
+} from '@teacher/utils/rejectReasonParser.js'
 import {
   X,
   CheckCircle2,
@@ -114,6 +119,7 @@ const SECTION_STANDARDS = {
 export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubmitted }) {
   const navigate = useNavigate()
   const [data, setData] = useState(null)
+  const [contentItems, setContentItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [filterTab, setFilterTab] = useState('ALL') // 'ALL' | 'IN_PROGRESS' | 'PASSED'
@@ -126,8 +132,14 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
     try {
       setLoading(true)
       setError(null)
-      const res = await getCourseReadiness(courseId)
+      const [res, items] = await Promise.all([
+        getCourseReadiness(courseId),
+        listContentItems(courseId).catch(() => []),
+      ])
       setData(res)
+      if (Array.isArray(items)) {
+        setContentItems(items)
+      }
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Không thể tải dữ liệu kiểm tra')
     } finally {
@@ -165,11 +177,11 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
     })
   }
 
-  const handleJump = (url) => {
-    if (!url) return
+  const handleJump = (url, issue = null) => {
+    const target = resolveReadinessJumpTarget(url, issue, courseId, contentItems)
+    if (!target?.jumpTo) return
     onClose()
-    const target = url.replace('/curriculum', '/content')
-    navigate(target)
+    navigate(target.jumpTo)
   }
 
   // Phân tích trạng thái các section
@@ -327,39 +339,43 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {data.blockers.map((b, idx) => (
-                      <div key={idx} style={{
-                        padding: '12px 14px', borderRadius: 8, background: 'var(--bad-soft)',
-                        border: '1px solid var(--bad-border)', display: 'flex', alignItems: 'center',
-                        justifyContent: 'space-between', gap: 12
-                      }}>
-                        <div style={{ fontSize: 14, color: 'var(--bad)', lineHeight: 1.45, flex: 1 }}>
-                          <div style={{ fontWeight: 600 }}>{b.message}</div>
-                          {b.suggestion && (
-                            <div style={{ fontSize: 12, marginTop: 3, color: 'var(--bad)' }}>
-                              Hướng dẫn: {b.suggestion}
-                            </div>
+                    {data.blockers.map((b, idx) => {
+                      const target = resolveReadinessJumpTarget(b.jumpTo, b, courseId, contentItems)
+                      return (
+                        <div key={idx} style={{
+                          padding: '12px 14px', borderRadius: 8, background: 'var(--bad-soft)',
+                          border: '1px solid var(--bad-border)', display: 'flex', alignItems: 'center',
+                          justifyContent: 'space-between', gap: 12
+                        }}>
+                          <div style={{ fontSize: 14, color: 'var(--bad)', lineHeight: 1.45, flex: 1 }}>
+                            <div style={{ fontWeight: 600 }}>{b.message}</div>
+                            {b.suggestion && (
+                              <div style={{ fontSize: 12, marginTop: 3, color: 'var(--bad)' }}>
+                                Hướng dẫn: {b.suggestion}
+                              </div>
+                            )}
+                          </div>
+                          {target?.jumpTo && (
+                            <button
+                              type="button"
+                              title={target.jumpLabel || 'Đi tới vị trí cần sửa'}
+                              style={{
+                                display: 'flex', alignItems: 'center', gap: 4,
+                                padding: '6px 14px', fontSize: 12, fontWeight: 600, flexShrink: 0,
+                                background: 'var(--bad)', color: 'var(--surface)', border: 'none',
+                                borderRadius: 6, cursor: 'pointer',
+                                boxShadow: '0 1px 2px rgba(220, 38, 38, 0.25)',
+                                transition: 'all 0.15s ease'
+                              }}
+                              onClick={() => handleJump(b.jumpTo, b)}
+                            >
+                              <span>Sửa ngay</span>
+                              <ArrowRight size={13} />
+                            </button>
                           )}
                         </div>
-                        {b.jumpTo && (
-                          <button
-                            type="button"
-                            style={{
-                              display: 'flex', alignItems: 'center', gap: 4,
-                              padding: '6px 14px', fontSize: 12, fontWeight: 600, flexShrink: 0,
-                              background: 'var(--bad)', color: 'var(--surface)', border: 'none',
-                              borderRadius: 6, cursor: 'pointer',
-                              boxShadow: '0 1px 2px rgba(220, 38, 38, 0.25)',
-                              transition: 'all 0.15s ease'
-                            }}
-                            onClick={() => handleJump(b.jumpTo)}
-                          >
-                            <span>Sửa ngay</span>
-                            <ArrowRight size={13} />
-                          </button>
-                        )}
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 </div>
               )}
@@ -526,23 +542,27 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
                                 <span>Bắt đầu soạn</span>
                               </button>
                             )}
-                            {isBlocked && (
-                              <button
-                                type="button"
-                                style={{
-                                  display: 'flex', alignItems: 'center', gap: 5,
-                                  padding: '6px 14px', fontSize: 12, fontWeight: 600,
-                                  background: 'var(--bad)', color: 'var(--surface)', border: 'none',
-                                  borderRadius: 6, cursor: 'pointer',
-                                  boxShadow: '0 1px 2px rgba(239, 68, 68, 0.25)',
-                                  transition: 'all 0.15s ease'
-                                }}
-                                onClick={() => handleJump(`/teacher/courses/${courseId}/content?section=${sec.code}`)}
-                              >
-                                <span>Tiếp tục soạn</span>
-                                <ArrowRight size={14} />
-                              </button>
-                            )}
+                            {isBlocked && (() => {
+                              const continueTarget = resolveSectionContinueTarget(sec, data?.blockers, courseId, contentItems)
+                              return (
+                                <button
+                                  type="button"
+                                  title={continueTarget.jumpLabel || `Tiếp tục soạn mục ${standard.name}`}
+                                  style={{
+                                    display: 'flex', alignItems: 'center', gap: 5,
+                                    padding: '6px 14px', fontSize: 12, fontWeight: 600,
+                                    background: 'var(--bad)', color: 'var(--surface)', border: 'none',
+                                    borderRadius: 6, cursor: 'pointer',
+                                    boxShadow: '0 1px 2px rgba(239, 68, 68, 0.25)',
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                  onClick={() => handleJump(continueTarget.jumpTo, { targetType: continueTarget.targetType, targetId: sec.code })}
+                                >
+                                  <span>Tiếp tục soạn</span>
+                                  <ArrowRight size={14} />
+                                </button>
+                              )
+                            })()}
                             {isPassed && (
                               <button
                                 type="button"
@@ -570,12 +590,33 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
                           }}>
                             {sec.requirements.map((req, rIdx) => {
                               const remaining = Math.max(0, req.required - req.actual)
+                              const reqTarget = req.jumpTo
+                                ? resolveReadinessJumpTarget(req.jumpTo, { targetType: 'SECTION', targetId: sec.code }, courseId, contentItems)
+                                : null
                               return (
-                                <div key={rIdx} style={{
-                                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                  fontSize: 12,
-                                  color: req.met ? 'var(--good)' : 'var(--bad)'
-                                }}>
+                                <div
+                                  key={rIdx}
+                                  role={reqTarget?.jumpTo ? 'button' : undefined}
+                                  tabIndex={reqTarget?.jumpTo ? 0 : undefined}
+                                  title={reqTarget?.jumpLabel || undefined}
+                                  onClick={reqTarget?.jumpTo ? () => handleJump(req.jumpTo, { targetType: 'SECTION', targetId: sec.code }) : undefined}
+                                  onKeyDown={reqTarget?.jumpTo ? (e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault()
+                                      handleJump(req.jumpTo, { targetType: 'SECTION', targetId: sec.code })
+                                    }
+                                  } : undefined}
+                                  style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                    gap: 8,
+                                    fontSize: 12,
+                                    color: req.met ? 'var(--good)' : 'var(--bad)',
+                                    padding: reqTarget?.jumpTo ? '4px 6px' : 0,
+                                    borderRadius: 6,
+                                    cursor: reqTarget?.jumpTo ? 'pointer' : 'default',
+                                    transition: 'background 0.15s ease',
+                                  }}
+                                >
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                     {req.met ? (
                                       <CheckCircle2 size={13} color='var(--good)' />
@@ -602,6 +643,9 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
                                       <span style={{ fontSize: 12, color: 'var(--good)' }}>
                                         (Đủ)
                                       </span>
+                                    )}
+                                    {reqTarget?.jumpTo && (
+                                      <ArrowRight size={12} style={{ flexShrink: 0, opacity: 0.75 }} />
                                     )}
                                   </div>
                                 </div>

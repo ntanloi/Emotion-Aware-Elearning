@@ -53,7 +53,7 @@ public class Str13_PracticeTestMinQuestionsRule implements ModerationRule {
                             .message(String.format("Bài luyện tập '%s' chưa đủ số câu hỏi (%d/%d câu).", item.getTitle(), activeCount, minQuestions))
                             .suggestion(String.format("Bổ sung thêm ít nhất %d câu hỏi vào bài tập này.", minQuestions - activeCount))
                             .confidence(1.0f)
-                            .jumpTo("/teacher/courses/" + ctx.getCourse().getId() + "/content?item=" + item.getId())
+                            .jumpTo("/teacher/content-items/" + item.getId() + "?focusRule=" + id())
                             .build());
                 }
             }

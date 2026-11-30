@@ -47,6 +47,7 @@ public class Str10_GrammarSectionRule implements ModerationRule {
 
         for (ContentItem item : grammarItems) {
             if ("GRAMMAR_ARTICLE".equals(item.getType())) {
+                String itemJumpTo = "/teacher/content-items/" + item.getId() + "?focusRule=" + id();
                 String topicCode = item.getTopicCode();
                 if (topicCode == null || topicCode.isBlank() || grammarTopicService.getTopicByCode(topicCode).isEmpty()) {
                     issues.add(RuleIssue.builder()
@@ -58,7 +59,7 @@ public class Str10_GrammarSectionRule implements ModerationRule {
                             .message(String.format("Bài ngữ pháp '%s' chưa được gắn mã chủ điểm (topic_code) hợp lệ trong danh mục.", item.getTitle()))
                             .suggestion("Chọn đúng chủ điểm ngữ pháp TOEIC chuẩn từ danh sách gợi ý.")
                             .confidence(1.0f)
-                            .jumpTo("/teacher/courses/" + ctx.getCourse().getId() + "/content?item=" + item.getId())
+                            .jumpTo(itemJumpTo)
                             .build());
                 } else {
                     uniqueTopicCodes.add(topicCode);
@@ -75,7 +76,7 @@ public class Str10_GrammarSectionRule implements ModerationRule {
                             .message(String.format("Bài ngữ pháp '%s' có nội dung quá ngắn (%d/%d ký tự thuần chữ).", item.getTitle(), bodyText.length(), minArticleChars))
                             .suggestion("Bổ sung cấu trúc công thức, phân tích chi tiết và ví dụ câu tiếng Anh minh họa.")
                             .confidence(1.0f)
-                            .jumpTo("/teacher/courses/" + ctx.getCourse().getId() + "/content?item=" + item.getId())
+                            .jumpTo(itemJumpTo)
                             .build());
                 }
             }

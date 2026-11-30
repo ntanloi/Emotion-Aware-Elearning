@@ -34,6 +34,9 @@ public class Str08_GroupStructureRule implements ModerationRule {
 
             // Mỗi nhóm hoạt động chỉ cần tối thiểu 1 hoạt động là đạt chuẩn
             if (groupItems == null || groupItems.isEmpty()) {
+                String sectionParam = (group.getSectionCode() != null && !group.getSectionCode().isBlank())
+                        ? "section=" + group.getSectionCode() + "&"
+                        : "";
                 issues.add(RuleIssue.builder()
                         .ruleId(id())
                         .category(category())
@@ -43,7 +46,7 @@ public class Str08_GroupStructureRule implements ModerationRule {
                         .message(String.format("Nhóm hoạt động '%s' đang để trống (cần tối thiểu 1 hoạt động bên trong).", group.getTitle()))
                         .suggestion("Bổ sung ít nhất 1 bài học hoặc bài luyện tập vào nhóm này.")
                         .confidence(1.0f)
-                        .jumpTo("/teacher/courses/" + ctx.getCourse().getId() + "/content?group=" + group.getId())
+                        .jumpTo("/teacher/courses/" + ctx.getCourse().getId() + "/content?" + sectionParam + "group=" + group.getId())
                         .build());
             }
         }

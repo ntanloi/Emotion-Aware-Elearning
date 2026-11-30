@@ -66,6 +66,9 @@ public class CourseReadinessService {
 
         JsonNode policy = ctx.getPolicy();
         JsonNode sectionsNode = policy != null ? policy.path("sections") : null;
+        int minVideoDuration = policy != null && policy.has("video")
+                ? policy.path("video").path("minDurationSec").asInt(30)
+                : 30;
 
         List<ReadinessReportDto.SectionReadinessDto> sectionReports = new ArrayList<>();
 
@@ -96,7 +99,7 @@ public class CourseReadinessService {
                         .actual(videoCount)
                         .met(videoCount >= 1)
                         .severity("BLOCKER")
-                        .jumpTo("/teacher/courses/" + courseId + "/content?section=" + secCode)
+                        .jumpTo(resolveVideoRequirementJumpTo(courseId, secCode, items, minVideoDuration))
                         .build());
 
                 // Yêu cầu số câu hỏi tối thiểu
@@ -116,7 +119,7 @@ public class CourseReadinessService {
                         .actual(actualQ)
                         .met(actualQ >= minQ)
                         .severity("BLOCKER")
-                        .jumpTo("/teacher/courses/" + courseId + "/content?section=" + secCode)
+                        .jumpTo(resolveSingleItemJumpTo(courseId, secCode, items, "PRACTICE_TEST"))
                         .build());
 
             } else if ("VOCAB".equals(secCode)) {
@@ -134,7 +137,7 @@ public class CourseReadinessService {
                         .actual(uniqueWords.size())
                         .met(uniqueWords.size() >= minWords)
                         .severity("BLOCKER")
-                        .jumpTo("/teacher/courses/" + courseId + "/content?section=VOCAB")
+                        .jumpTo(resolveSingleItemJumpTo(courseId, "VOCAB", items, "VOCAB_SET"))
                         .build());
 
             } else if ("GRAMMAR".equals(secCode)) {
@@ -172,7 +175,7 @@ public class CourseReadinessService {
                         .actual(audioCount)
                         .met(audioCount >= minSentences)
                         .severity("BLOCKER")
-                        .jumpTo("/teacher/courses/" + courseId + "/content?section=DICTATION")
+                        .jumpTo(resolveSingleItemJumpTo(courseId, "DICTATION", items, "DICTATION_SET"))
                         .build());
             }
 
@@ -198,6 +201,38 @@ public class CourseReadinessService {
                 .blockers(blockers)
                 .warnings(warnings)
                 .build();
+    }
+
+    private String resolveVideoRequirementJumpTo(String courseId, String secCode, List<ContentItem> items, int minDurationSec) {
+        if (items != null) {
+            List<ContentItem> videos = items.stream()
+                    .filter(ContentItem::isVideoLecture)
+                    .toList();
+            Optional<ContentItem> missingOrIncomplete = videos.stream()
+                    .filter(it -> it.getVideoMedia() == null
+                            || it.getVideoMedia().getDurationSec() == null
+                            || it.getVideoMedia().getDurationSec() < minDurationSec)
+                    .findFirst();
+            if (missingOrIncomplete.isPresent()) {
+                return "/teacher/content-items/" + missingOrIncomplete.get().getId() + "?focusRule=STR-12";
+            }
+            if (videos.size() == 1) {
+                return "/teacher/content-items/" + videos.get(0).getId();
+            }
+        }
+        return "/teacher/courses/" + courseId + "/content?section=" + secCode;
+    }
+
+    private String resolveSingleItemJumpTo(String courseId, String secCode, List<ContentItem> items, String itemType) {
+        if (items != null) {
+            List<ContentItem> matched = items.stream()
+                    .filter(it -> itemType.equals(it.getType()))
+                    .toList();
+            if (matched.size() == 1) {
+                return "/teacher/content-items/" + matched.get(0).getId();
+            }
+        }
+        return "/teacher/courses/" + courseId + "/content?section=" + secCode;
     }
 
     private RuleIssue maskSensitiveForTeacher(RuleIssue issue, String teacherId) {
