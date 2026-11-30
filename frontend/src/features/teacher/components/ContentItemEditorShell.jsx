@@ -186,7 +186,7 @@ export default function ContentItemEditorShell({ item, children }) {
       </div>
 
       {/* Tiêu đề có thể click để sửa inline */}
-      <div className="mt-8 flex-row" style={{ gap: 10, alignItems: 'center' }}>
+      <div className="flex-row content-editor-title-row" style={{ gap: 10, alignItems: 'center' }}>
         {editingTitle ? (
           <input
             type="text"
@@ -232,11 +232,11 @@ export default function ContentItemEditorShell({ item, children }) {
       </div>
 
       {/* Banner thông báo lỗi kiểm duyệt trực tiếp và nút thẩm định lại tức thì */}
-      <div style={{ marginTop: 16 }}>
+      <div className="content-editor-banner-slot">
         <ItemModerationAlertBanner item={item} course={course} focusRule={focusRule} />
       </div>
 
-      <div className="mt-20">{children}</div>
+      <div className="content-editor-body">{children}</div>
 
       <PublishToLibraryModal
         open={publishModalOpen}

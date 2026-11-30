@@ -139,13 +139,13 @@ export default function VideoLectureEditor({ item }) {
   return (
     <div className="video-lecture-editor-wrapper">
       <div className="video-source-box">
-        <div className="flex-row items-center justify-between" style={{ marginBottom: 12 }}>
-          <div>
+        <div className="video-source-header">
+          <div style={{ minWidth: 0, flex: '1 1 280px' }}>
             <h4 style={{ margin: 0, fontSize: 15, display: 'flex', alignItems: 'center', gap: 6 }}>
               <Film size={17} className="text-accent" />
               <span>Video bài giảng</span>
             </h4>
-            <p className="text-dim text-xs" style={{ margin: '3px 0 0' }}>
+            <p className="text-dim text-xs" style={{ margin: '4px 0 0' }}>
               Chọn tải lên tệp video hoặc gắn đường dẫn trực tiếp (YouTube, Cloudinary, MP4 link...).
             </p>
           </div>
@@ -187,7 +187,7 @@ export default function VideoLectureEditor({ item }) {
         {sourceMode === 'LINK' && (
           <div className="video-link-input-card">
             {video ? (
-              <div className="media-preview" style={{ marginBottom: 14 }}>
+              <div className="media-preview video-link-preview" style={{ marginBottom: 12 }}>
                 {video.url.includes('drive.google.com') || video.url.includes('youtube.com') || video.url.includes('youtu.be') ? (
                   <iframe
                     src={video.url}
@@ -202,12 +202,13 @@ export default function VideoLectureEditor({ item }) {
                   <div className="text-sm font-bold" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {video.fileName || 'Video bài giảng'}
                   </div>
-                  <div className="text-xs text-dim mt-4" style={{ wordBreak: 'break-all' }}>
+                  <div className="text-xs text-dim" style={{ marginTop: 4, wordBreak: 'break-all' }}>
                     {video.url}
                   </div>
                   <button
                     type="button"
-                    className="btn ghost sm mt-8"
+                    className="btn ghost sm"
+                    style={{ marginTop: 8 }}
                     onClick={() => setVideo(null)}
                   >
                     Thay đổi đường dẫn
@@ -216,27 +217,25 @@ export default function VideoLectureEditor({ item }) {
               </div>
             ) : null}
 
-            <form onSubmit={handleSaveLink} className="flex-row" style={{ gap: 8, alignItems: 'center' }}>
-              <div style={{ position: 'relative', flex: 1 }}>
+            <form onSubmit={handleSaveLink} className="video-link-form">
+              <div className="video-link-input-wrap">
+                <ExternalLink
+                  size={15}
+                  className="video-link-input-icon"
+                />
                 <input
                   type="url"
-                  className="input"
+                  className="input video-link-input"
                   placeholder="Dán đường dẫn video (VD: https://.../video.mp4 hoặc link trực tiếp)"
                   value={linkUrl}
                   onChange={(e) => setLinkUrl(e.target.value)}
-                  style={{ width: '100%', paddingLeft: 34 }}
                   required
-                />
-                <ExternalLink
-                  size={14}
-                  style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', opacity: 0.5 }}
                 />
               </div>
               <button
                 type="submit"
-                className="btn"
+                className="btn video-link-submit-btn"
                 disabled={linkSaving || !linkUrl.trim()}
-                style={{ whiteSpace: 'nowrap' }}
               >
                 {linkSaving ? 'Đang lưu...' : 'Lưu link'}
               </button>
@@ -387,6 +386,7 @@ export default function VideoLectureEditor({ item }) {
                   style={{
                     display: 'flex',
                     alignItems: 'center',
+                    flexWrap: 'wrap',
                     gap: 10,
                     padding: '10px 14px',
                     background: 'var(--surface)',
@@ -395,7 +395,7 @@ export default function VideoLectureEditor({ item }) {
                     maxWidth: 420,
                   }}
                 >
-                  <Clock size={16} style={{ color: 'var(--text-dim)' }} />
+                  <Clock size={16} style={{ color: 'var(--text-dim)', flexShrink: 0 }} />
                   <span style={{ fontSize: 13, color: 'var(--text)' }}>Cho xem từ 00:00 đến:</span>
                   <input
                     type="number"
@@ -447,7 +447,7 @@ export default function VideoLectureEditor({ item }) {
       </div>
 
       {/* Nội dung lý thuyết đính kèm */}
-      <div className="mt-24">
+      <div style={{ marginTop: 22 }}>
         <div style={{ marginBottom: 10 }}>
           <h4 style={{ margin: 0, fontSize: 15 }}>Nội dung lý thuyết đi kèm video</h4>
           <p className="text-dim text-xs" style={{ margin: '3px 0 0' }}>
@@ -479,7 +479,7 @@ export default function VideoLectureEditor({ item }) {
             <span>{emptyWarning}</span>
           </div>
         )}
-        <div className="flex-row mt-16" style={{ justifyContent: 'flex-end', gap: 12, alignItems: 'center' }}>
+        <div className="flex-row" style={{ marginTop: 16, justifyContent: 'flex-end', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           {!dirty && savedAt && (
             <span className="text-dim text-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
               <Check size={14} className="text-good" />
