@@ -420,3 +420,141 @@ export function resolveSectionContinueTarget(section, blockers = [], courseId, c
     targetType: 'SECTION',
   }
 }
+
+const KNOWN_STANDARD_CODES = new Set([
+  'VOCAB',
+  'GRAMMAR',
+  'PART1',
+  'PART2',
+  'PART3',
+  'PART4',
+  'PART5',
+  'PART6',
+  'PART7',
+  'DICTATION',
+])
+
+/**
+ * Xác định mã section (VOCAB, GRAMMAR, PART1..PART7, DICTATION) mà blocker thuộc về.
+ * Trả về null nếu là lỗi chung cấp khóa học (STR-01..STR-05...).
+ */
+export function resolveBlockerSectionCode(blocker, contentItems = []) {
+  if (!blocker) return null
+
+  const targetType = (blocker.targetType || '').toUpperCase()
+  const targetId = blocker.targetId || ''
+
+  // 1. Blocker gắn trực tiếp vào SECTION chuẩn
+  if (targetType === 'SECTION' && targetId) {
+    return targetId.toUpperCase()
+  }
+
+  // 2. Blocker có tham số section=... hoặc item=... trong jumpTo
+  const rawJump = typeof blocker.jumpTo === 'string' ? blocker.jumpTo : ''
+  if (rawJump.includes('?')) {
+    const [pathPart, queryPart = ''] = rawJump.split('?')
+    const params = new URLSearchParams(queryPart)
+    const secParam = params.get('section')
+    if (secParam) return secParam.toUpperCase()
+
+    const itemParam = params.get('item')
+    if (itemParam) {
+      const matched = contentItems.find((it) => it.id === itemParam && it.sectionCode)
+      if (matched) return matched.sectionCode.toUpperCase()
+    }
+
+    const groupParam = params.get('group')
+    if (groupParam) {
+      const matched = contentItems.find((it) => it.groupId === groupParam && it.sectionCode)
+      if (matched) return matched.sectionCode.toUpperCase()
+    }
+
+    const directItemMatch = pathPart.match(/^\/teacher\/content-items\/([^/?#]+)$/)
+    if (directItemMatch) {
+      const matched = contentItems.find((it) => it.id === directItemMatch[1] && it.sectionCode)
+      if (matched) return matched.sectionCode.toUpperCase()
+    }
+  } else {
+    const directItemMatch = rawJump.match(/^\/teacher\/content-items\/([^/?#]+)$/)
+    if (directItemMatch) {
+      const matched = contentItems.find((it) => it.id === directItemMatch[1] && it.sectionCode)
+      if (matched) return matched.sectionCode.toUpperCase()
+    }
+  }
+
+  // 3. Blocker cấp ITEM có targetId khớp contentItems
+  if (targetType === 'ITEM' && targetId) {
+    const matched = contentItems.find((it) => it.id === targetId && it.sectionCode)
+    if (matched) return matched.sectionCode.toUpperCase()
+  }
+
+  // 4. Suy luận theo tên bài học trong nháy đơn '...' hoặc tên mục trong message
+  const msg = blocker.message || ''
+  const quoted = msg.match(/'([^']+)'/g)
+  if (quoted) {
+    for (const q of quoted) {
+      const title = q.replace(/^'|'$/g, '').trim().toLowerCase()
+      const matched = contentItems.find(
+        (it) => it.title && it.title.trim().toLowerCase() === title && it.sectionCode
+      )
+      if (matched) return matched.sectionCode.toUpperCase()
+    }
+  }
+
+  // Không match rule cấp khóa học thành section
+  const courseWideRules = new Set(['STR-01', 'STR-02', 'STR-03', 'STR-04', 'STR-05', 'STR-15'])
+  if (courseWideRules.has(blocker.ruleId) || targetType === 'COURSE') {
+    return null
+  }
+
+  for (const code of KNOWN_STANDARD_CODES) {
+    if (msg.toUpperCase().includes(code)) return code
+  }
+  if (/từ vựng/i.test(msg)) return 'VOCAB'
+  if (/ngữ pháp/i.test(msg)) return 'GRAMMAR'
+  if (/chính tả/i.test(msg)) return 'DICTATION'
+
+  return null
+}
+
+/**
+ * Chỉ giữ lại điều kiện của các phần/Part hiện có trong khóa học
+ * (theo activeSectionCodes hoặc đã có nội dung PASSED/BLOCKED hoặc đang có blocker gắn vào phần đó).
+ */
+export function filterVisibleReadinessSections(
+  allSections = [],
+  activeSectionCodes = [],
+  blockers = [],
+  contentItems = [],
+  profile = 'TOPIC',
+  visibleCodesFromProfile = null
+) {
+  const allowedSet = new Set(
+    (activeSectionCodes || []).map((c) => (c || '').toUpperCase()).filter(Boolean)
+  )
+
+  if (Array.isArray(visibleCodesFromProfile)) {
+    visibleCodesFromProfile.forEach((c) => {
+      if (c) allowedSet.add(c.toUpperCase())
+    })
+  } else if ((profile || '').toUpperCase() === 'FULL') {
+    // Khi không truyền danh sách từ profile helper, giữ nguyên nếu FULL
+    allSections.forEach((s) => {
+      if (s?.code) allowedSet.add(s.code.toUpperCase())
+    })
+  }
+
+  // Luôn bao gồm các phần đã có nội dung thực tế hoặc có blocker trỏ tới
+  allSections.forEach((s) => {
+    if (s?.code && (s.status === 'PASSED' || s.status === 'BLOCKED')) {
+      allowedSet.add(s.code.toUpperCase())
+    }
+  })
+
+  ;(blockers || []).forEach((b) => {
+    const secCode = resolveBlockerSectionCode(b, contentItems)
+    if (secCode) allowedSet.add(secCode)
+  })
+
+  return (allSections || []).filter((s) => s?.code && allowedSet.has(s.code.toUpperCase()))
+}
