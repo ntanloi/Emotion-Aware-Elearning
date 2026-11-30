@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {
   resolveReadinessJumpTarget,
   resolveSectionContinueTarget,
+  resolveBlockerSectionCode,
+  filterVisibleReadinessSections,
 } from '../features/teacher/utils/rejectReasonParser.js'
 
 const sampleItems = [
@@ -104,4 +106,90 @@ test('resolveSectionContinueTarget jumps directly to sole blocking lesson or sol
   assert.equal(res2.targetType, 'SECTION')
   assert.equal(res2.jumpTo, '/teacher/courses/course-1/content?section=PART1')
 })
+
+test('resolveBlockerSectionCode maps section, item, group, and message blockers accurately while leaving course-level null', () => {
+  assert.equal(
+    resolveBlockerSectionCode({
+      ruleId: 'STR-07',
+      targetType: 'SECTION',
+      targetId: 'PART1',
+      message: 'Mục PART1 chưa đủ số câu hỏi tối thiểu (5/6 câu hợp lệ).',
+      jumpTo: '/teacher/courses/course-1/content?section=PART1',
+    }, sampleItems),
+    'PART1'
+  )
+
+  assert.equal(
+    resolveBlockerSectionCode({
+      ruleId: 'STR-09',
+      targetType: 'SECTION',
+      targetId: 'VOCAB',
+      message: 'Mục Từ vựng (VOCAB) chưa đủ số từ tối thiểu (49/50 từ không trùng lặp).',
+      jumpTo: '/teacher/courses/course-1/content?section=VOCAB',
+    }, sampleItems),
+    'VOCAB'
+  )
+
+  assert.equal(
+    resolveBlockerSectionCode({
+      ruleId: 'STR-12',
+      targetType: 'ITEM',
+      targetId: 'item-video-1',
+      message: "Bài học 'Video bài giảng: Chiến lược nghe tranh Part 1' chưa được gắn file video.",
+      jumpTo: '/teacher/content-items/item-video-1?focusRule=STR-12',
+    }, sampleItems),
+    'PART1'
+  )
+
+  assert.equal(
+    resolveBlockerSectionCode({
+      ruleId: 'STR-12',
+      targetType: 'MEDIA',
+      targetId: 'media-123',
+      message: "Bài học 'Video bài giảng: Chiến lược nghe tranh Part 1': Video quá ngắn.",
+    }, sampleItems),
+    'PART1'
+  )
+
+  assert.equal(
+    resolveBlockerSectionCode({
+      ruleId: 'STR-03',
+      targetType: 'COURSE',
+      targetId: 'course-1',
+      message: 'Khóa học chưa có ảnh bìa.',
+    }, sampleItems),
+    null
+  )
+})
+
+test('filterVisibleReadinessSections hides unadded NOT_OPEN parts and updates when new parts are added', () => {
+  const all10 = [
+    { code: 'VOCAB', status: 'BLOCKED' },
+    { code: 'GRAMMAR', status: 'NOT_OPEN' },
+    { code: 'PART1', status: 'BLOCKED' },
+    { code: 'PART2', status: 'NOT_OPEN' },
+    { code: 'PART3', status: 'NOT_OPEN' },
+    { code: 'DICTATION', status: 'NOT_OPEN' },
+  ]
+
+  // Khóa học chỉ có VOCAB và PART1 -> chỉ hiện VOCAB & PART1
+  const onlyVocabPart1 = filterVisibleReadinessSections(all10, ['VOCAB', 'PART1'], [], sampleItems, 'TOPIC', ['VOCAB', 'PART1'])
+  assert.deepEqual(onlyVocabPart1.map((s) => s.code), ['VOCAB', 'PART1'])
+
+  // Khi giảng viên thêm Part 2 (+ Thêm nội dung khóa học) -> tự cập nhật thêm PART2
+  const addedPart2 = filterVisibleReadinessSections(all10, ['VOCAB', 'PART1', 'PART2'], [], sampleItems, 'TOPIC', ['VOCAB', 'PART1', 'PART2'])
+  assert.deepEqual(addedPart2.map((s) => s.code), ['VOCAB', 'PART1', 'PART2'])
+
+  // Khóa học chưa thêm phần nào -> không hiện danh sách 10 phần rỗng
+  const emptyTopic = filterVisibleReadinessSections(
+    [{ code: 'VOCAB', status: 'NOT_OPEN' }, { code: 'PART1', status: 'NOT_OPEN' }],
+    [],
+    [],
+    [],
+    'TOPIC',
+    []
+  )
+  assert.deepEqual(emptyTopic, [])
+})
+
 

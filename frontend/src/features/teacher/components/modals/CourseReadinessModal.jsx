@@ -4,9 +4,13 @@ import { useNavigate } from 'react-router-dom'
 import { getCourseReadiness } from '@teacher/api/teacher.js'
 import { useSubmitCourse } from '@teacher/hooks/useTeacherCourses.js'
 import { listContentItems } from '@shared/api/contentItems.js'
+import { getCourse, getCourseSections } from '@shared/api/courses.js'
+import { getVisibleStandardSections } from '@shared/utils/courseSections.js'
 import {
   resolveReadinessJumpTarget,
   resolveSectionContinueTarget,
+  resolveBlockerSectionCode,
+  filterVisibleReadinessSections,
 } from '@teacher/utils/rejectReasonParser.js'
 import {
   X,
@@ -120,6 +124,8 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
   const navigate = useNavigate()
   const [data, setData] = useState(null)
   const [contentItems, setContentItems] = useState([])
+  const [activeSectionCodes, setActiveSectionCodes] = useState([])
+  const [courseProfile, setCourseProfile] = useState('TOPIC')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [filterTab, setFilterTab] = useState('ALL') // 'ALL' | 'IN_PROGRESS' | 'PASSED'
@@ -132,13 +138,21 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
     try {
       setLoading(true)
       setError(null)
-      const [res, items] = await Promise.all([
+      const [res, items, sectionsList, courseInfo] = await Promise.all([
         getCourseReadiness(courseId),
         listContentItems(courseId).catch(() => []),
+        getCourseSections(courseId).catch(() => []),
+        getCourse(courseId).catch(() => null),
       ])
       setData(res)
       if (Array.isArray(items)) {
         setContentItems(items)
+      }
+      if (Array.isArray(sectionsList)) {
+        setActiveSectionCodes(sectionsList)
+      }
+      if (courseInfo?.profile) {
+        setCourseProfile(courseInfo.profile)
       }
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Không thể tải dữ liệu kiểm tra')
@@ -184,31 +198,77 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
     navigate(target.jumpTo)
   }
 
-  // Phân tích trạng thái các section
+  // Chỉ hiển thị các phần/Part hiện có trong khóa học (tự cập nhật khi thêm/xóa nội dung)
+  const visibleSections = useMemo(() => {
+    if (!data?.sections) return []
+    const profileCodes = getVisibleStandardSections(courseProfile, activeSectionCodes).map((s) => s.code)
+    return filterVisibleReadinessSections(
+      data.sections,
+      activeSectionCodes,
+      data.blockers,
+      contentItems,
+      courseProfile,
+      profileCodes
+    )
+  }, [data?.sections, data?.blockers, activeSectionCodes, contentItems, courseProfile])
+
+  // Gom blocker vào từng Part tương ứng; chỉ giữ blocker cấp khóa học (nếu có) ở trên
+  const { blockersBySection, courseBlockers } = useMemo(() => {
+    const bySec = {}
+    const general = []
+    const visibleCodeSet = new Set(visibleSections.map((s) => (s.code || '').toUpperCase()))
+
+    ;(data?.blockers || []).forEach((b) => {
+      const secCode = resolveBlockerSectionCode(b, contentItems)
+      if (secCode && visibleCodeSet.has(secCode)) {
+        if (!bySec[secCode]) bySec[secCode] = []
+        bySec[secCode].push(b)
+      } else {
+        general.push(b)
+      }
+    })
+
+    return { blockersBySection: bySec, courseBlockers: general }
+  }, [data?.blockers, visibleSections, contentItems])
+
+  // Phân tích trạng thái các section hiện có trong khóa học
   const sectionStats = useMemo(() => {
-    if (!data?.sections) return { passed: 0, blocked: 0, notOpen: 0 }
     let passed = 0
     let blocked = 0
     let notOpen = 0
-    data.sections.forEach(s => {
-      if (s.status === 'PASSED') passed++
-      else if (s.status === 'BLOCKED') blocked++
+    visibleSections.forEach((s) => {
+      const hasSectionBlocker = (blockersBySection[(s.code || '').toUpperCase()] || []).length > 0
+      if (s.status === 'PASSED' && !hasSectionBlocker) passed++
+      else if (s.status === 'BLOCKED' || hasSectionBlocker) blocked++
       else notOpen++
     })
-    return { passed, blocked, notOpen }
-  }, [data])
+    return { passed, blocked, notOpen, total: visibleSections.length }
+  }, [visibleSections, blockersBySection])
+
+  useEffect(() => {
+    if (filterTab === 'IN_PROGRESS' && sectionStats.blocked === 0) {
+      setFilterTab('ALL')
+    } else if (filterTab === 'PASSED' && sectionStats.passed === 0) {
+      setFilterTab('ALL')
+    }
+  }, [filterTab, sectionStats.blocked, sectionStats.passed])
 
   // Lọc danh sách section theo tab
   const filteredSections = useMemo(() => {
-    if (!data?.sections) return []
     if (filterTab === 'IN_PROGRESS') {
-      return data.sections.filter(s => s.status === 'BLOCKED')
+      return visibleSections.filter((s) => {
+        const hasBlocker = (blockersBySection[(s.code || '').toUpperCase()] || []).length > 0
+        return s.status === 'BLOCKED' || hasBlocker
+      })
     }
     if (filterTab === 'PASSED') {
-      return data.sections.filter(s => s.status === 'PASSED')
+      return visibleSections.filter((s) => {
+        const hasBlocker = (blockersBySection[(s.code || '').toUpperCase()] || []).length > 0
+        return s.status === 'PASSED' && !hasBlocker
+      })
     }
-    return data.sections
-  }, [data, filterTab])
+    return visibleSections
+  }, [visibleSections, blockersBySection, filterTab])
 
   if (!isOpen) return null
 
@@ -293,20 +353,20 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
             <>
               {/* Thẻ trạng thái & Hướng dẫn cốt lõi cho giáo viên */}
               <div style={{
-                padding: '16px 18px', borderRadius: 10, marginBottom: 20,
-                background: data.canSubmit ? 'var(--good-soft)' : 'var(--info-soft)',
-                border: `1px solid ${data.canSubmit ? 'var(--good-border)' : 'var(--info-soft)'}`,
-                display: 'flex', alignItems: 'flex-start', gap: 14
+                padding: '14px 16px', borderRadius: 10, marginBottom: 18,
+                background: data.canSubmit ? '#ecfdf5' : '#f0f9ff',
+                border: `1px solid ${data.canSubmit ? '#a7f3d0' : '#bae6fd'}`,
+                display: 'flex', alignItems: 'flex-start', gap: 12
               }}>
                 {data.canSubmit ? (
-                  <CheckCircle2 size={24} color='var(--good)' style={{ flexShrink: 0, marginTop: 2 }} />
+                  <CheckCircle2 size={22} color='#059669' style={{ flexShrink: 0, marginTop: 2 }} />
                 ) : (
-                  <Info size={24} color='var(--info)' style={{ flexShrink: 0, marginTop: 2 }} />
+                  <Info size={22} color='#0284c7' style={{ flexShrink: 0, marginTop: 2 }} />
                 )}
                 <div style={{ flex: 1 }}>
                   <div style={{
                     fontWeight: 700, fontSize: 14,
-                    color: data.canSubmit ? 'var(--good)' : 'var(--info)'
+                    color: data.canSubmit ? '#047857' : '#0369a1'
                   }}>
                     {data.canSubmit
                       ? 'Khóa học đã đủ điều kiện gửi duyệt!'
@@ -314,43 +374,43 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
                   </div>
 
                   {data.canSubmit ? (
-                    <div style={{ fontSize: 14, marginTop: 4, color: 'var(--good)', lineHeight: 1.5 }}>
+                    <div style={{ fontSize: 13.5, marginTop: 4, color: '#065f46', lineHeight: 1.5 }}>
                       Khóa học của bạn đã thỏa mãn toàn bộ tiêu chuẩn kiểm định cơ bản. Bạn có thể nhấn nút <strong>Gửi duyệt ngay</strong> ở góc dưới để Quản trị viên thẩm định nội dung.
                     </div>
                   ) : (
-                    <div style={{ fontSize: 14, marginTop: 4, color: 'var(--info)', lineHeight: 1.5 }}>
-                      <strong>Quy tắc gửi duyệt đơn giản:</strong> Khóa học <u>không bắt buộc</u> phải soạn tất cả 10 phần. Bạn chỉ cần hoàn thiện đạt chuẩn <strong>ít nhất 1 phần bất kỳ</strong> (ví dụ: chỉ cần hoàn tất Từ vựng, hoặc chỉ Part 1...) là đã có thể gửi duyệt ngay!
+                    <div style={{ fontSize: 13.5, marginTop: 4, color: '#0c4a6e', lineHeight: 1.5 }}>
+                      <strong>Quy tắc gửi duyệt đơn giản:</strong> Khóa học <u>không bắt buộc</u> phải soạn đủ cả 10 phần TOEIC. Bạn chỉ cần hoàn thiện đạt chuẩn <strong>ít nhất 1 phần nội dung</strong> trong khóa học là đã có thể gửi duyệt ngay!
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Danh sách các vấn đề bắt buộc cần khắc phục (Blockers) nếu có */}
-              {data.blockers && data.blockers.length > 0 && (
-                <div style={{ marginBottom: 22 }}>
+              {/* Chỉ hiện thông báo chung cấp khóa học (tiêu đề, mô tả, ảnh bìa, khóa học rỗng...) ở trên nếu có */}
+              {courseBlockers.length > 0 && (
+                <div style={{ marginBottom: 18 }}>
                   <div style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    marginBottom: 10
+                    marginBottom: 8
                   }}>
-                    <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--bad)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <AlertTriangle size={16} />
-                      <span>Các mục cần khắc phục trước khi gửi duyệt ({data.blockers.length}):</span>
+                    <div style={{ fontWeight: 700, fontSize: 13.5, color: '#b45309', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <AlertTriangle size={15} />
+                      <span>Thông tin khóa học cần hoàn thiện ({courseBlockers.length}):</span>
                     </div>
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {data.blockers.map((b, idx) => {
+                    {courseBlockers.map((b, idx) => {
                       const target = resolveReadinessJumpTarget(b.jumpTo, b, courseId, contentItems)
                       return (
                         <div key={idx} style={{
-                          padding: '12px 14px', borderRadius: 8, background: 'var(--bad-soft)',
-                          border: '1px solid var(--bad-border)', display: 'flex', alignItems: 'center',
-                          justifyContent: 'space-between', gap: 12
+                          padding: '11px 14px', borderRadius: 8, background: '#fff7ed',
+                          border: '1px solid #fed7aa', display: 'flex', alignItems: 'center',
+                          justifyContent: 'space-between', gap: 12, flexWrap: 'wrap'
                         }}>
-                          <div style={{ fontSize: 14, color: 'var(--bad)', lineHeight: 1.45, flex: 1 }}>
+                          <div style={{ fontSize: 13.5, color: '#9a3412', lineHeight: 1.45, flex: '1 1 240px' }}>
                             <div style={{ fontWeight: 600 }}>{b.message}</div>
                             {b.suggestion && (
-                              <div style={{ fontSize: 12, marginTop: 3, color: 'var(--bad)' }}>
+                              <div style={{ fontSize: 12.5, marginTop: 3, color: '#7c2d12' }}>
                                 Hướng dẫn: {b.suggestion}
                               </div>
                             )}
@@ -360,11 +420,11 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
                               type="button"
                               title={target.jumpLabel || 'Đi tới vị trí cần sửa'}
                               style={{
-                                display: 'flex', alignItems: 'center', gap: 4,
-                                padding: '6px 14px', fontSize: 12, fontWeight: 600, flexShrink: 0,
-                                background: 'var(--bad)', color: 'var(--surface)', border: 'none',
+                                display: 'inline-flex', alignItems: 'center', gap: 4,
+                                padding: '7px 14px', fontSize: 12.5, fontWeight: 600, flexShrink: 0,
+                                background: '#c2410c', color: '#ffffff', border: 'none',
                                 borderRadius: 6, cursor: 'pointer',
-                                boxShadow: '0 1px 2px rgba(220, 38, 38, 0.25)',
+                                boxShadow: '0 1px 2px rgba(194, 65, 12, 0.25)',
                                 transition: 'all 0.15s ease'
                               }}
                               onClick={() => handleJump(b.jumpTo, b)}
@@ -380,7 +440,7 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
                 </div>
               )}
 
-              {/* Bảng chi tiết từng phần & Tiêu chuẩn số lượng tối thiểu */}
+              {/* Bảng chi tiết từng phần đang có trong khóa học (kèm cảnh báo cần sửa ngay trong thẻ phần đó) */}
               <div>
                 <div style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -388,275 +448,378 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
                 }}>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>
-                      Tiến độ & Tiêu chuẩn từng phần:
+                      Tiến độ &amp; Tiêu chuẩn các phần trong khóa học:
                     </div>
-                    <div className="text-dim" style={{ fontSize: 12, marginTop: 2 }}>
-                      Đã đạt chuẩn: <strong style={{ color: sectionStats.passed > 0 ? 'var(--good)' : 'var(--text)' }}>{sectionStats.passed} / 10</strong> phần
-                      {sectionStats.passed === 0 && ' (Cần đạt tối thiểu 1 phần)'}
+                    <div className="text-dim" style={{ fontSize: 12.5, marginTop: 2 }}>
+                      {sectionStats.total > 0 ? (
+                        <>
+                          Đã đạt chuẩn:{' '}
+                          <strong style={{ color: sectionStats.passed > 0 ? '#15803d' : '#0f172a' }}>
+                            {sectionStats.passed} / {sectionStats.total}
+                          </strong>{' '}
+                          phần
+                          {sectionStats.passed === 0 && ' (Cần đạt tối thiểu 1 phần)'}
+                        </>
+                      ) : (
+                        'Chưa có phần nội dung nào được thêm vào khóa học'
+                      )}
                     </div>
                   </div>
 
                   {/* Filter tabs */}
-                  <div style={{
-                    display: 'flex', gap: 4, background: 'var(--surface-2)',
-                    padding: 3, borderRadius: 8, border: '1px solid var(--border)'
-                  }}>
-                    <button
-                      type="button"
-                      style={{
-                        padding: '5px 12px', fontSize: 12, border: 'none', borderRadius: 6,
-                        background: filterTab === 'ALL' ? 'var(--surface)' : 'transparent',
-                        color: filterTab === 'ALL' ? 'var(--text)' : 'var(--text-muted)',
-                        fontWeight: filterTab === 'ALL' ? 700 : 500,
-                        cursor: 'pointer',
-                        boxShadow: filterTab === 'ALL' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                        transition: 'all 0.15s ease'
-                      }}
-                      onClick={() => setFilterTab('ALL')}
-                    >
-                      Tất cả (10)
-                    </button>
-                    {sectionStats.blocked > 0 && (
+                  {sectionStats.total > 0 && (
+                    <div style={{
+                      display: 'flex', gap: 4, background: '#f1f5f9',
+                      padding: 3, borderRadius: 8, border: '1px solid #e2e8f0'
+                    }}>
                       <button
                         type="button"
                         style={{
                           padding: '5px 12px', fontSize: 12, border: 'none', borderRadius: 6,
-                          background: filterTab === 'IN_PROGRESS' ? 'var(--surface)' : 'transparent',
-                          color: filterTab === 'IN_PROGRESS' ? 'var(--bad)' : 'var(--bad)',
-                          fontWeight: filterTab === 'IN_PROGRESS' ? 700 : 500,
+                          background: filterTab === 'ALL' ? '#ffffff' : 'transparent',
+                          color: filterTab === 'ALL' ? '#0f172a' : '#64748b',
+                          fontWeight: filterTab === 'ALL' ? 700 : 500,
                           cursor: 'pointer',
-                          boxShadow: filterTab === 'IN_PROGRESS' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                          boxShadow: filterTab === 'ALL' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
                           transition: 'all 0.15s ease'
                         }}
-                        onClick={() => setFilterTab('IN_PROGRESS')}
+                        onClick={() => setFilterTab('ALL')}
                       >
-                        Đang soạn thiếu ({sectionStats.blocked})
+                        Tất cả ({sectionStats.total})
                       </button>
-                    )}
-                    {sectionStats.passed > 0 && (
-                      <button
-                        type="button"
-                        style={{
-                          padding: '5px 12px', fontSize: 12, border: 'none', borderRadius: 6,
-                          background: filterTab === 'PASSED' ? 'var(--surface)' : 'transparent',
-                          color: filterTab === 'PASSED' ? 'var(--good)' : 'var(--good)',
-                          fontWeight: filterTab === 'PASSED' ? 700 : 500,
-                          cursor: 'pointer',
-                          boxShadow: filterTab === 'PASSED' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                          transition: 'all 0.15s ease'
-                        }}
-                        onClick={() => setFilterTab('PASSED')}
-                      >
-                        Đã đạt ({sectionStats.passed})
-                      </button>
-                    )}
-                  </div>
+                      {sectionStats.blocked > 0 && (
+                        <button
+                          type="button"
+                          style={{
+                            padding: '5px 12px', fontSize: 12, border: 'none', borderRadius: 6,
+                            background: filterTab === 'IN_PROGRESS' ? '#ffffff' : 'transparent',
+                            color: '#b45309',
+                            fontWeight: filterTab === 'IN_PROGRESS' ? 700 : 500,
+                            cursor: 'pointer',
+                            boxShadow: filterTab === 'IN_PROGRESS' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                            transition: 'all 0.15s ease'
+                          }}
+                          onClick={() => setFilterTab('IN_PROGRESS')}
+                        >
+                          Cần bổ sung ({sectionStats.blocked})
+                        </button>
+                      )}
+                      {sectionStats.passed > 0 && (
+                        <button
+                          type="button"
+                          style={{
+                            padding: '5px 12px', fontSize: 12, border: 'none', borderRadius: 6,
+                            background: filterTab === 'PASSED' ? '#ffffff' : 'transparent',
+                            color: '#15803d',
+                            fontWeight: filterTab === 'PASSED' ? 700 : 500,
+                            cursor: 'pointer',
+                            boxShadow: filterTab === 'PASSED' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                            transition: 'all 0.15s ease'
+                          }}
+                          onClick={() => setFilterTab('PASSED')}
+                        >
+                          Đạt chuẩn ({sectionStats.passed})
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Danh sách thẻ Section */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {filteredSections.map((sec) => {
-                    const standard = SECTION_STANDARDS[sec.code] || {
-                      name: sec.label || sec.code,
-                      badge: sec.code,
-                      minText: 'Xem yêu cầu chi tiết',
-                      desc: '',
-                      targetItems: []
-                    }
+                {sectionStats.total === 0 ? (
+                  <div style={{
+                    padding: '24px 18px',
+                    borderRadius: 10,
+                    border: '1px dashed #cbd5e1',
+                    background: '#f8fafc',
+                    textAlign: 'center',
+                  }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', marginBottom: 6 }}>
+                      Khóa học hiện chưa có phần nội dung nào
+                    </div>
+                    <div style={{ fontSize: 13, color: '#64748b', lineHeight: 1.5, maxWidth: 460, margin: '0 auto 14px' }}>
+                      Hãy bấm <strong>&ldquo;+ Thêm nội dung khóa học&rdquo;</strong> ở thanh bên trái để thêm Từ vựng, Ngữ pháp hoặc các Part TOEIC bạn muốn giảng dạy.
+                    </div>
+                    <button
+                      type="button"
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 6,
+                        padding: '8px 16px', fontSize: 13, fontWeight: 600,
+                        background: '#2563eb', color: '#ffffff', border: 'none',
+                        borderRadius: 8, cursor: 'pointer',
+                      }}
+                      onClick={() => handleJump(`/teacher/courses/${courseId}/content`)}
+                    >
+                      <PlusCircle size={15} />
+                      <span>Đi tới nội dung khóa học</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {filteredSections.map((sec) => {
+                      const standard = SECTION_STANDARDS[sec.code] || {
+                        name: sec.label || sec.code,
+                        badge: sec.code,
+                        minText: 'Xem yêu cầu chi tiết',
+                        desc: '',
+                        targetItems: []
+                      }
 
-                    const isPassed = sec.status === 'PASSED'
-                    const isBlocked = sec.status === 'BLOCKED'
-                    const isNotOpen = sec.status === 'NOT_OPEN'
+                      const secBlockers = blockersBySection[(sec.code || '').toUpperCase()] || []
+                      const isPassed = sec.status === 'PASSED' && secBlockers.length === 0
+                      const isBlocked = sec.status === 'BLOCKED' || secBlockers.length > 0
+                      const isNotOpen = !isPassed && !isBlocked
+                      const hasReqs = sec.requirements && sec.requirements.length > 0
 
-                    // Kiểm tra xem có yêu cầu nào bị thiếu số lượng
-                    const hasReqs = sec.requirements && sec.requirements.length > 0
-
-                    return (
-                      <div
-                        key={sec.code}
-                        style={{
-                          padding: '14px 16px', borderRadius: 8,
-                          border: `1px solid ${
-                            isPassed ? 'var(--good-border)' : isBlocked ? 'var(--bad-border)' : 'var(--border)'
-                          }`,
-                          background: isPassed ? 'var(--good-soft)' : isBlocked ? 'var(--bad-soft)' : 'var(--surface-1)',
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-                          <div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                              <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>
-                                {standard.name}
-                              </span>
-                              {isPassed && (
-                                <span style={{
-                                  fontSize: 12, padding: '2px 8px', borderRadius: 'var(--radius-sm, 6px)',
-                                  background: 'var(--good-soft)', color: 'var(--good)', fontWeight: 600,
-                                  display: 'inline-flex', alignItems: 'center', gap: 3
-                                }}>
-                                  <Check size={11} /> Đạt chuẩn
+                      return (
+                        <div
+                          key={sec.code}
+                          style={{
+                            padding: '14px 16px',
+                            borderRadius: 10,
+                            border: `1px solid ${
+                              isPassed ? '#86efac' : isBlocked ? '#fcd34d' : '#e2e8f0'
+                            }`,
+                            borderLeft: isBlocked
+                              ? '4px solid #f59e0b'
+                              : isPassed
+                              ? '4px solid #16a34a'
+                              : '1px solid #e2e8f0',
+                            background: isPassed ? '#f0fdf4' : '#ffffff',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                            <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <span style={{ fontWeight: 700, fontSize: 14.5, color: '#0f172a' }}>
+                                  {standard.name}
                                 </span>
-                              )}
-                              {isBlocked && (
-                                <span style={{
-                                  fontSize: 12, padding: '2px 8px', borderRadius: 'var(--radius-sm, 6px)',
-                                  background: 'var(--bad-soft)', color: 'var(--bad)', fontWeight: 600
-                                }}>
-                                  Chưa đủ số lượng
-                                </span>
-                              )}
+                                {isPassed && (
+                                  <span style={{
+                                    fontSize: 12, padding: '2px 8px', borderRadius: 6,
+                                    background: '#dcfce7', color: '#15803d', fontWeight: 600,
+                                    display: 'inline-flex', alignItems: 'center', gap: 3
+                                  }}>
+                                    <Check size={11} /> Đạt chuẩn
+                                  </span>
+                                )}
+                                {isBlocked && (
+                                  <span style={{
+                                    fontSize: 12, padding: '2px 8px', borderRadius: 6,
+                                    background: '#fef3c7', color: '#b45309', fontWeight: 600
+                                  }}>
+                                    Cần bổ sung
+                                  </span>
+                                )}
+                                {isNotOpen && (
+                                  <span style={{
+                                    fontSize: 12, padding: '2px 8px', borderRadius: 6,
+                                    background: '#f1f5f9', color: '#475569', fontWeight: 500
+                                  }}>
+                                    Chưa soạn
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Chuẩn tối thiểu cần đạt */}
+                              <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 4, lineHeight: 1.45 }}>
+                                <span style={{ fontWeight: 600, color: '#334155' }}>Chuẩn tối thiểu: </span>
+                                <span style={{ color: '#2563eb', fontWeight: 600 }}>{standard.minText}</span>
+                                {standard.desc && <span style={{ marginLeft: 4 }}>— {standard.desc}</span>}
+                              </div>
+                            </div>
+
+                            {/* Nút hành động trực tiếp */}
+                            <div style={{ flexShrink: 0 }}>
                               {isNotOpen && (
-                                <span style={{
-                                  fontSize: 12, padding: '2px 8px', borderRadius: 'var(--radius-sm, 6px)',
-                                  background: 'var(--surface-2)', color: 'var(--text-muted)', fontWeight: 500
-                                }}>
-                                  Chưa soạn
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Chuẩn tối thiểu cần đạt */}
-                            <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 3 }}>
-                              <span style={{ fontWeight: 600, color: 'var(--text)' }}>Chuẩn tối thiểu: </span>
-                              <span style={{ color: 'var(--accent)', fontWeight: 500 }}>{standard.minText}</span>
-                              {standard.desc && <span style={{ marginLeft: 4 }}>— {standard.desc}</span>}
-                            </div>
-                          </div>
-
-                          {/* Nút hành động trực tiếp */}
-                          <div style={{ flexShrink: 0 }}>
-                            {isNotOpen && (
-                              <button
-                                type="button"
-                                style={{
-                                  display: 'flex', alignItems: 'center', gap: 5,
-                                  padding: '6px 14px', fontSize: 12, fontWeight: 600,
-                                  background: 'var(--info-soft)', color: 'var(--info)', border: '1px solid var(--info-soft)',
-                                  borderRadius: 6, cursor: 'pointer',
-                                  transition: 'all 0.15s ease'
-                                }}
-                                onClick={() => handleJump(`/teacher/courses/${courseId}/content?section=${sec.code}`)}
-                              >
-                                <PlusCircle size={14} color='var(--info)' />
-                                <span>Bắt đầu soạn</span>
-                              </button>
-                            )}
-                            {isBlocked && (() => {
-                              const continueTarget = resolveSectionContinueTarget(sec, data?.blockers, courseId, contentItems)
-                              return (
                                 <button
                                   type="button"
-                                  title={continueTarget.jumpLabel || `Tiếp tục soạn mục ${standard.name}`}
                                   style={{
-                                    display: 'flex', alignItems: 'center', gap: 5,
-                                    padding: '6px 14px', fontSize: 12, fontWeight: 600,
-                                    background: 'var(--bad)', color: 'var(--surface)', border: 'none',
+                                    display: 'inline-flex', alignItems: 'center', gap: 5,
+                                    padding: '6px 14px', fontSize: 12.5, fontWeight: 600,
+                                    background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe',
                                     borderRadius: 6, cursor: 'pointer',
-                                    boxShadow: '0 1px 2px rgba(239, 68, 68, 0.25)',
                                     transition: 'all 0.15s ease'
                                   }}
-                                  onClick={() => handleJump(continueTarget.jumpTo, { targetType: continueTarget.targetType, targetId: sec.code })}
+                                  onClick={() => handleJump(`/teacher/courses/${courseId}/content?section=${sec.code}`)}
                                 >
-                                  <span>Tiếp tục soạn</span>
+                                  <PlusCircle size={14} color='#1d4ed8' />
+                                  <span>Bắt đầu soạn</span>
+                                </button>
+                              )}
+                              {isBlocked && (() => {
+                                const continueTarget = resolveSectionContinueTarget(sec, data?.blockers, courseId, contentItems)
+                                return (
+                                  <button
+                                    type="button"
+                                    title={continueTarget.jumpLabel || `Tiếp tục soạn mục ${standard.name}`}
+                                    style={{
+                                      display: 'inline-flex', alignItems: 'center', gap: 5,
+                                      padding: '6px 14px', fontSize: 12.5, fontWeight: 600,
+                                      background: '#ffffff', color: '#1e293b', border: '1px solid #cbd5e1',
+                                      borderRadius: 6, cursor: 'pointer',
+                                      transition: 'all 0.15s ease'
+                                    }}
+                                    onClick={() => handleJump(continueTarget.jumpTo, { targetType: continueTarget.targetType, targetId: sec.code })}
+                                  >
+                                    <span>Tiếp tục soạn</span>
+                                    <ArrowRight size={14} />
+                                  </button>
+                                )
+                              })()}
+                              {isPassed && (
+                                <button
+                                  type="button"
+                                  style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: 5,
+                                    padding: '6px 14px', fontSize: 12.5, fontWeight: 600,
+                                    background: '#ffffff', color: '#15803d', border: '1px solid #86efac',
+                                    borderRadius: 6, cursor: 'pointer',
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                  onClick={() => handleJump(`/teacher/courses/${courseId}/content?section=${sec.code}`)}
+                                >
+                                  <span>Xem lại</span>
                                   <ArrowRight size={14} />
                                 </button>
-                              )
-                            })()}
-                            {isPassed && (
-                              <button
-                                type="button"
-                                style={{
-                                  display: 'flex', alignItems: 'center', gap: 5,
-                                  padding: '6px 14px', fontSize: 12, fontWeight: 600,
-                                  background: 'var(--good-soft)', color: 'var(--good)', border: '1px solid var(--good-border)',
-                                  borderRadius: 6, cursor: 'pointer',
-                                  transition: 'all 0.15s ease'
-                                }}
-                                onClick={() => handleJump(`/teacher/courses/${courseId}/content?section=${sec.code}`)}
-                              >
-                                <span>Xem lại</span>
-                                <ArrowRight size={14} />
-                              </button>
-                            )}
+                              )}
+                            </div>
                           </div>
-                        </div>
 
-                        {/* Chi tiết tiến độ số lượng thực tế khi đang soạn */}
-                        {hasReqs && (
-                          <div style={{
-                            marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(0,0,0,0.06)',
-                            display: 'flex', flexDirection: 'column', gap: 6
-                          }}>
-                            {sec.requirements.map((req, rIdx) => {
-                              const remaining = Math.max(0, req.required - req.actual)
-                              const reqTarget = req.jumpTo
-                                ? resolveReadinessJumpTarget(req.jumpTo, { targetType: 'SECTION', targetId: sec.code }, courseId, contentItems)
-                                : null
-                              return (
-                                <div
-                                  key={rIdx}
-                                  role={reqTarget?.jumpTo ? 'button' : undefined}
-                                  tabIndex={reqTarget?.jumpTo ? 0 : undefined}
-                                  title={reqTarget?.jumpLabel || undefined}
-                                  onClick={reqTarget?.jumpTo ? () => handleJump(req.jumpTo, { targetType: 'SECTION', targetId: sec.code }) : undefined}
-                                  onKeyDown={reqTarget?.jumpTo ? (e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                      e.preventDefault()
-                                      handleJump(req.jumpTo, { targetType: 'SECTION', targetId: sec.code })
-                                    }
-                                  } : undefined}
-                                  style={{
-                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                    gap: 8,
-                                    fontSize: 12,
-                                    color: req.met ? 'var(--good)' : 'var(--bad)',
-                                    padding: reqTarget?.jumpTo ? '4px 6px' : 0,
-                                    borderRadius: 6,
-                                    cursor: reqTarget?.jumpTo ? 'pointer' : 'default',
-                                    transition: 'background 0.15s ease',
-                                  }}
-                                >
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    {req.met ? (
-                                      <CheckCircle2 size={13} color='var(--good)' />
-                                    ) : (
-                                      <XCircle size={13} color='var(--bad)' />
-                                    )}
-                                    <span style={{ fontWeight: req.met ? 500 : 600 }}>
-                                      {req.label}
-                                    </span>
-                                  </div>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    <span style={{ fontWeight: 600 }}>
-                                      {req.actual} / {req.required}
-                                    </span>
-                                    {!req.met && remaining > 0 && (
-                                      <span style={{
-                                        fontSize: 12, padding: '1px 6px', borderRadius: 4,
-                                        background: 'var(--bad-soft)', color: 'var(--bad)', fontWeight: 600
-                                      }}>
-                                        (Còn thiếu {remaining})
+                          {/* Chi tiết tiến độ số lượng thực tế */}
+                          {hasReqs && (
+                            <div style={{
+                              marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(15, 23, 42, 0.06)',
+                              display: 'flex', flexDirection: 'column', gap: 6
+                            }}>
+                              {sec.requirements.map((req, rIdx) => {
+                                const remaining = Math.max(0, req.required - req.actual)
+                                const reqTarget = req.jumpTo
+                                  ? resolveReadinessJumpTarget(req.jumpTo, { targetType: 'SECTION', targetId: sec.code }, courseId, contentItems)
+                                  : null
+                                return (
+                                  <div
+                                    key={rIdx}
+                                    role={reqTarget?.jumpTo ? 'button' : undefined}
+                                    tabIndex={reqTarget?.jumpTo ? 0 : undefined}
+                                    title={reqTarget?.jumpLabel || undefined}
+                                    onClick={reqTarget?.jumpTo ? () => handleJump(req.jumpTo, { targetType: 'SECTION', targetId: sec.code }) : undefined}
+                                    onKeyDown={reqTarget?.jumpTo ? (e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault()
+                                        handleJump(req.jumpTo, { targetType: 'SECTION', targetId: sec.code })
+                                      }
+                                    } : undefined}
+                                    style={{
+                                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                      gap: 8,
+                                      fontSize: 12.5,
+                                      color: req.met ? '#15803d' : '#b45309',
+                                      padding: reqTarget?.jumpTo ? '4px 6px' : 0,
+                                      borderRadius: 6,
+                                      cursor: reqTarget?.jumpTo ? 'pointer' : 'default',
+                                      transition: 'background 0.15s ease',
+                                    }}
+                                  >
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                      {req.met ? (
+                                        <CheckCircle2 size={14} color='#16a34a' />
+                                      ) : (
+                                        <AlertTriangle size={14} color='#d97706' />
+                                      )}
+                                      <span style={{ fontWeight: req.met ? 500 : 600, color: '#1e293b' }}>
+                                        {req.label}
                                       </span>
-                                    )}
-                                    {req.met && (
-                                      <span style={{ fontSize: 12, color: 'var(--good)' }}>
-                                        (Đủ)
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                      <span style={{ fontWeight: 700, color: req.met ? '#15803d' : '#b45309' }}>
+                                        {req.actual} / {req.required}
                                       </span>
-                                    )}
-                                    {reqTarget?.jumpTo && (
-                                      <ArrowRight size={12} style={{ flexShrink: 0, opacity: 0.75 }} />
+                                      {!req.met && remaining > 0 && (
+                                        <span style={{
+                                          fontSize: 11.5, padding: '1px 7px', borderRadius: 4,
+                                          background: '#fef3c7', color: '#92400e', fontWeight: 600
+                                        }}>
+                                          Còn thiếu {remaining}
+                                        </span>
+                                      )}
+                                      {req.met && (
+                                        <span style={{ fontSize: 12, color: '#15803d', fontWeight: 600 }}>
+                                          (Đủ)
+                                        </span>
+                                      )}
+                                      {reqTarget?.jumpTo && (
+                                        <ArrowRight size={12} style={{ flexShrink: 0, opacity: 0.7 }} />
+                                      )}
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )}
+
+                          {/* Đem các cảnh báo cần khắc phục của riêng phần này vào ngay bên trong thẻ phần */}
+                          {secBlockers.length > 0 && (
+                            <div style={{
+                              marginTop: 10,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 8,
+                            }}>
+                              {secBlockers.map((b, bIdx) => {
+                                const target = resolveReadinessJumpTarget(b.jumpTo, b, courseId, contentItems)
+                                return (
+                                  <div
+                                    key={bIdx}
+                                    style={{
+                                      padding: '10px 12px',
+                                      borderRadius: 8,
+                                      background: '#fff7ed',
+                                      border: '1px solid #fed7aa',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'space-between',
+                                      gap: 12,
+                                      flexWrap: 'wrap',
+                                    }}
+                                  >
+                                    <div style={{ fontSize: 13, color: '#9a3412', lineHeight: 1.45, flex: '1 1 240px' }}>
+                                      <div style={{ fontWeight: 600 }}>{b.message}</div>
+                                      {b.suggestion && (
+                                        <div style={{ fontSize: 12, marginTop: 3, color: '#7c2d12' }}>
+                                          Hướng dẫn: {b.suggestion}
+                                        </div>
+                                      )}
+                                    </div>
+                                    {target?.jumpTo && (
+                                      <button
+                                        type="button"
+                                        title={target.jumpLabel || 'Đi tới vị trí cần sửa'}
+                                        style={{
+                                          display: 'inline-flex', alignItems: 'center', gap: 4,
+                                          padding: '6px 13px', fontSize: 12, fontWeight: 600, flexShrink: 0,
+                                          background: '#c2410c', color: '#ffffff', border: 'none',
+                                          borderRadius: 6, cursor: 'pointer',
+                                          boxShadow: '0 1px 2px rgba(194, 65, 12, 0.2)',
+                                          transition: 'all 0.15s ease'
+                                        }}
+                                        onClick={() => handleJump(b.jumpTo, b)}
+                                      >
+                                        <span>Sửa ngay</span>
+                                        <ArrowRight size={13} />
+                                      </button>
                                     )}
                                   </div>
-                                </div>
-                              )
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
+                                )
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             </>
           )}
