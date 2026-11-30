@@ -398,12 +398,39 @@
   outline: none;
 }
 
+/* Content Item Editor Shell layout spacing */
+.content-editor-title-row {
+  margin-top: 0;
+  flex-wrap: wrap;
+}
+
+.content-editor-banner-slot:empty {
+  display: none;
+}
+
+.content-editor-banner-slot:not(:empty) {
+  margin-top: 14px;
+}
+
+.content-editor-body {
+  margin-top: 16px;
+}
+
 /* Video Lecture Editor: Upload vs Link tabs & Box */
 .video-source-box {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg, 12px);
   padding: 18px 20px;
+}
+
+.video-source-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
 .video-source-tabs {
@@ -413,13 +440,14 @@
   border-radius: 8px;
   border: 1px solid var(--border);
   gap: 3px;
+  flex-shrink: 0;
 }
 
 .video-source-tab-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  padding: 6px 12px;
   font-size: 12.5px;
   font-weight: 500;
   border: none;
@@ -427,6 +455,7 @@
   color: var(--text-dim);
   border-radius: 6px;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.15s ease;
 }
 
@@ -444,8 +473,79 @@
 .video-link-input-card {
   padding: 14px;
   background: var(--surface-2);
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, var(--border));
+}
+
+.video-link-preview {
+  flex-wrap: wrap;
+}
+
+.video-link-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.video-link-input-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.video-link-input-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-dim);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+input.input.video-link-input {
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  padding: 0 12px 0 36px;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  border: 1px solid var(--border-subtle);
+  font-size: 13.5px;
+  box-sizing: border-box;
+}
+
+.video-link-submit-btn {
+  height: 40px;
+  padding: 0 18px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .video-source-box {
+    padding: 14px;
+  }
+
+  .video-source-tabs {
+    width: 100%;
+  }
+
+  .video-source-tab-btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .video-link-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .video-link-submit-btn {
+    width: 100%;
+  }
 }
 .rich-text-editor .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
