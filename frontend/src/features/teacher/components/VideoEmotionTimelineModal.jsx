@@ -516,7 +516,7 @@ export default function VideoEmotionTimelineModal({
                     </div>
                   </div>
 
-                  {/* Dải vạch trực quan từng mốc 30s */}
+                  {/* Dải vạch trực quan từng mốc 30s theo tỷ lệ cảm xúc */}
                   <div
                     style={{
                       display: 'flex',
@@ -530,42 +530,57 @@ export default function VideoEmotionTimelineModal({
                   >
                     {data.segments.map((seg, idx) => {
                       const isSelected = selectedSegment?.startSec === seg.startSec
-                      let bg = 'var(--border)' // Chưa xem
-                      if (seg.totalSamples > 0) {
-                        if (seg.studentCount !== undefined && seg.studentCount < 5) {
-                          bg = 'var(--text-muted)' // Chưa đủ cỡ mẫu 5 học viên
-                        } else if (seg.isProblematic) {
-                          bg = seg.confusedPercent >= seg.boredPercent ? 'var(--warn)' : 'var(--bad)'
-                        } else {
-                          bg = 'var(--good)'
-                        }
-                      }
+                      const slices = seg.totalSamples > 0
+                        ? [
+                            { key: 'engaged', val: seg.engagedPercent || 0, color: 'var(--good, #10b981)' },
+                            { key: 'interested', val: seg.interestedPercent || 0, color: '#06b6d4' },
+                            { key: 'confused', val: seg.confusedPercent || 0, color: 'var(--warn, #f59e0b)' },
+                            { key: 'bored', val: seg.boredPercent || 0, color: 'var(--bad, #ef4444)' },
+                            { key: 'noFace', val: seg.noFacePercent || 0, color: 'var(--emotion-noface, #8b5cf6)' },
+                          ].filter((s) => s.val > 0)
+                        : []
+                      const sliceTotal = slices.reduce((sum, s) => sum + s.val, 0)
+                      const fallbackBg = seg.totalSamples === 0
+                        ? 'var(--border)'
+                        : 'var(--text-muted, #94a3b8)'
+
+                      const tooltipStatus = seg.totalSamples === 0
+                        ? 'Chưa có lượt xem'
+                        : `${seg.studentCount !== undefined && seg.studentCount < (data?.minStudentsRequired || 5)
+                            ? `Chưa đủ dữ liệu (${seg.studentCount}/${data?.minStudentsRequired || 5} học viên) — `
+                            : ''}Tập trung: ${seg.engagedPercent || 0}%, Hứng thú: ${seg.interestedPercent || 0}%, Bối rối: ${seg.confusedPercent || 0}%, Phân tâm: ${seg.boredPercent || 0}%, Rời cam: ${seg.noFacePercent || 0}%`
 
                       return (
                         <div
                           key={idx}
                           onClick={() => handleSelectSegment(seg)}
-                          title={`Mốc ${seg.timeLabel}: ${
-                            seg.totalSamples === 0
-                              ? 'Chưa có lượt xem'
-                              : seg.studentCount !== undefined && seg.studentCount < 5
-                              ? `Chưa đủ dữ liệu (${seg.studentCount}/5 học viên)`
-                              : seg.isProblematic
-                              ? `Cần cải thiện (Bối rối: ${seg.confusedPercent}%, Mất tập trung: ${seg.boredPercent}%)`
-                              : `Tốt (${Math.round((seg.engagedPercent + seg.interestedPercent) * 10) / 10}%)`
-                          }`}
+                          title={`Mốc ${seg.timeLabel}: ${tooltipStatus}`}
                           style={{
                             flex: 1,
+                            minWidth: 0,
                             height: '100%',
-                            background: bg,
-                            borderRadius: 2,
+                            background: sliceTotal > 0 ? 'var(--surface-2)' : fallbackBg,
+                            borderRadius: 3,
                             cursor: 'pointer',
+                            display: 'flex',
+                            overflow: 'hidden',
                             transition: 'all 0.15s ease',
                             transform: isSelected ? 'scaleY(1.2)' : 'none',
                             boxShadow: isSelected ? '0 0 0 2px var(--accent)' : 'none',
-                            opacity: isSelected ? 1 : 0.85,
+                            opacity: isSelected ? 1 : 0.9,
                           }}
-                        />
+                        >
+                          {sliceTotal > 0 && slices.map((s) => (
+                            <div
+                              key={s.key}
+                              style={{
+                                width: `${(s.val / sliceTotal) * 100}%`,
+                                height: '100%',
+                                background: s.color,
+                              }}
+                            />
+                          ))}
+                        </div>
                       )
                     })}
                   </div>
@@ -580,7 +595,41 @@ export default function VideoEmotionTimelineModal({
                   </div>
                 </div>
 
-                {/* Đường phân cách giữa Toàn cảnh và Lọc & Danh sách mốc */}
+                {/* Khuyến nghị Sư phạm AI — đặt ngay dưới Toàn cảnh Phân bổ Cảm xúc */}
+                {data.pedagogicalRecommendations?.length > 0 && (
+                  <div className="vet-reco-card" style={{ borderRadius: 12, padding: '14px 16px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        color: 'var(--accent)',
+                        fontWeight: 700,
+                        fontSize: 14,
+                        marginBottom: 8,
+                      }}
+                    >
+                      <Lightbulb size={18} style={{ flexShrink: 0 }} /> Khuyến nghị Sư phạm từ AI Analytics:
+                    </div>
+                    <ul
+                      style={{
+                        margin: 0,
+                        paddingLeft: 20,
+                        fontSize: 13.5,
+                        color: 'var(--text)',
+                        lineHeight: 1.6,
+                      }}
+                    >
+                      {data.pedagogicalRecommendations.map((rec, idx) => (
+                        <li key={idx} style={{ marginBottom: 4 }}>
+                          {rec}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Đường phân cách giữa Toàn cảnh/Khuyến nghị và Lọc & Danh sách mốc */}
                 <div style={{ height: 1, background: 'var(--border-subtle, rgba(0, 0, 0, 0.06))' }} />
 
                 {/* 3. Danh sách từng mốc 30 giây kèm bộ lọc */}
@@ -840,38 +889,6 @@ export default function VideoEmotionTimelineModal({
                 </div>
               </div>
             </div>
-
-              {/* Khuyến nghị Sư phạm AI */}
-              <div className="vet-reco-card">
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    color: 'var(--accent)',
-                    fontWeight: 700,
-                    fontSize: 14,
-                    marginBottom: 8,
-                  }}
-                >
-                  <Lightbulb size={18} style={{ flexShrink: 0 }} /> Khuyến nghị Sư phạm từ AI Analytics:
-                </div>
-                <ul
-                  style={{
-                    margin: 0,
-                    paddingLeft: 20,
-                    fontSize: 14,
-                    color: 'var(--text)',
-                    lineHeight: 1.6,
-                  }}
-                >
-                  {data.pedagogicalRecommendations.map((rec, idx) => (
-                    <li key={idx} style={{ marginBottom: 4 }}>
-                      {rec}
-                    </li>
-                  ))}
-                </ul>
-              </div>
             </>
           )}
         </div>
