@@ -43,20 +43,30 @@ export default function TeacherSectionContentPage() {
   const visibleStandard = getVisibleStandardSections(course?.profile, activeSectionCodes)
   const defaultSection = getDefaultSectionForProfile(course?.profile, visibleStandard)
   const rawSection = searchParams.get('section')
+  const rawGroup = searchParams.get('group')
+  const rawItem = searchParams.get('item')
   const fromParam = searchParams.get('from')
   const isFromDashboard = fromParam === 'dashboard'
+
+  // Nếu URL chứa ?item=<id> (link cũ hoặc trỏ tới bài học cụ thể) -> chuyển thẳng tới editor bài học đó
+  useEffect(() => {
+    if (rawItem) {
+      navigate(`/teacher/content-items/${encodeURIComponent(rawItem)}`, { replace: true })
+    }
+  }, [rawItem, navigate])
 
   // Nếu URL chưa có section hoặc section không hợp lệ với profile khóa học
   const section = rawSection || defaultSection
 
   // Tự động điều chỉnh URL nếu section hiện tại không thuộc danh sách hiển thị
   useEffect(() => {
-    if (!rawSection && defaultSection) {
+    if (!rawItem && !rawSection && defaultSection) {
       const nextParams = { section: defaultSection }
+      if (rawGroup) nextParams.group = rawGroup
       if (fromParam) nextParams.from = fromParam
       setSearchParams(nextParams, { replace: true })
     }
-  }, [rawSection, defaultSection, fromParam, setSearchParams])
+  }, [rawItem, rawSection, rawGroup, defaultSection, fromParam, setSearchParams])
 
   const { data: tree, isLoading } = useContentTree(courseId, section)
 
@@ -68,6 +78,15 @@ export default function TeacherSectionContentPage() {
   const groups = tree?.groups || []
   const ungroupedItems = tree?.ungroupedItems || []
   const isEmpty = groups.every((g) => (g.items || []).length === 0) && ungroupedItems.length === 0
+
+  // Cuộn tới nhóm hoạt động đang được trỏ bởi ?group=<groupId>
+  useEffect(() => {
+    if (!rawGroup || isLoading || groups.length === 0) return
+    const target = document.getElementById(`content-group-${rawGroup}`)
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }, [rawGroup, isLoading, groups])
 
   const isNoSectionCourse =
     (course?.profile || 'TOPIC').toUpperCase() === 'TOPIC' &&
@@ -295,7 +314,12 @@ export default function TeacherSectionContentPage() {
 
           <div className="stack-list mt-16">
             {groups.map((group) => (
-              <div key={group.id} className="card content-group">
+              <div
+                key={group.id}
+                id={`content-group-${group.id}`}
+                className="card content-group"
+                style={rawGroup === group.id ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 2px rgba(37, 99, 235, 0.2)' } : undefined}
+              >
                 <div className="flex-between" style={{ marginBottom: 8 }}>
                   <h3 className="content-group-title" style={{ margin: 0 }}>{group.title}</h3>
                   <div className="flex-row" style={{ gap: 4 }}>

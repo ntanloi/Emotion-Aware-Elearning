@@ -294,3 +294,129 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
     targetType: 'CONTENT_PAGE',
   }
 }
+
+/**
+ * Chuẩn hóa đích điều hướng cho các nút "Sửa ngay" / điều kiện trong modal Kiểm tra gửi duyệt.
+ * Chuyển các link cũ dạng `/content?item=<id>` hoặc mục tiêu theo ID/tên bài học
+ * sang trang soạn bài trực tiếp `/teacher/content-items/<id>`.
+ */
+export function resolveReadinessJumpTarget(url, issue, courseId, contentItems = []) {
+  const rawUrl = typeof url === 'string' ? url.trim().replace('/curriculum', '/content') : ''
+  const ruleQuery = issue?.ruleId ? `?focusRule=${encodeURIComponent(issue.ruleId)}` : ''
+
+  if (rawUrl) {
+    const [pathPart, queryPart = ''] = rawUrl.split('?')
+    const params = new URLSearchParams(queryPart)
+
+    // 1. Link trực tiếp tới trang soạn bài học (/teacher/content-items/:id)
+    const directItemMatch = pathPart.match(/^\/teacher\/content-items\/([^/?#]+)$/)
+    if (directItemMatch) {
+      const itemId = directItemMatch[1]
+      const matched = contentItems.find((it) => it.id === itemId)
+      if (!params.get('focusRule') && issue?.ruleId) {
+        params.set('focusRule', issue.ruleId)
+      }
+      const nextQuery = params.toString()
+      return {
+        jumpTo: `${pathPart}${nextQuery ? `?${nextQuery}` : ''}`,
+        jumpLabel: matched ? `Sửa bài: "${matched.title}"` : 'Đến bài học cần sửa',
+        targetType: 'ITEM',
+        targetTitle: matched?.title,
+      }
+    }
+
+    // 2. Link cũ dạng /teacher/courses/:courseId/content?item=<itemId> -> chuyển thẳng tới editor của bài học đó
+    const itemParam = params.get('item')
+    if (itemParam) {
+      const matched = contentItems.find((it) => it.id === itemParam)
+      return {
+        jumpTo: `/teacher/content-items/${encodeURIComponent(itemParam)}${ruleQuery}`,
+        jumpLabel: matched ? `Sửa bài: "${matched.title}"` : 'Đến bài học cần sửa',
+        targetType: 'ITEM',
+        targetTitle: matched?.title,
+      }
+    }
+
+    // 3. Link trỏ tới nhóm hoạt động ?group=<groupId> nhưng thiếu section -> tự điền section nếu tìm thấy
+    const groupParam = params.get('group')
+    if (groupParam) {
+      if (!params.get('section')) {
+        const matched = contentItems.find((it) => it.groupId === groupParam && it.sectionCode)
+        if (matched) {
+          params.set('section', matched.sectionCode)
+        }
+      }
+      const nextQuery = params.toString()
+      return {
+        jumpTo: `${pathPart}${nextQuery ? `?${nextQuery}` : ''}`,
+        jumpLabel: 'Đến nhóm hoạt động cần sửa',
+        targetType: 'GROUP',
+      }
+    }
+
+    // 4. Link cài đặt khóa học (/edit)
+    if (pathPart.endsWith('/edit')) {
+      return {
+        jumpTo: rawUrl,
+        jumpLabel: 'Cài đặt khóa học',
+        targetType: 'COURSE_SETTINGS',
+      }
+    }
+
+    // 5. Link đã có ?section=... cụ thể
+    const sectionParam = params.get('section')
+    if (sectionParam) {
+      return {
+        jumpTo: rawUrl,
+        jumpLabel: `Đến mục: ${sectionParam}`,
+        targetType: 'SECTION',
+      }
+    }
+  }
+
+  // 6. Fallback khi chưa có url hoặc url chung /content không có tham số: dò theo targetId / tên bài học trong message
+  return resolveIssueJumpTarget(issue, courseId, contentItems)
+}
+
+/**
+ * Xác định đích điều hướng cho nút "Tiếp tục soạn" trên thẻ Section bị BLOCKED:
+ * - Nếu section chỉ vướng đúng 1 bài học cụ thể (qua requirement chưa đạt hoặc blocker thuộc section),
+ *   trỏ thẳng vào bài học đó.
+ * - Ngược lại, trỏ vào tab section tương ứng để giảng viên xem tổng quan toàn mục.
+ */
+export function resolveSectionContinueTarget(section, blockers = [], courseId, contentItems = []) {
+  const secCode = section?.code
+  const fallbackUrl = `/teacher/courses/${courseId}/content?section=${secCode}`
+
+  const unmetItemTargets = (section?.requirements || [])
+    .filter((r) => !r.met && r.jumpTo)
+    .map((r) => resolveReadinessJumpTarget(r.jumpTo, { targetType: 'SECTION', targetId: secCode }, courseId, contentItems))
+    .filter((t) => t?.targetType === 'ITEM' && t?.jumpTo)
+
+  const uniqueUnmetUrls = [...new Set(unmetItemTargets.map((t) => t.jumpTo))]
+  if (uniqueUnmetUrls.length === 1 && (section?.requirements || []).filter((r) => !r.met).length === 1) {
+    return unmetItemTargets[0]
+  }
+
+  if ((section?.requirements || []).every((r) => r.met)) {
+    const itemById = new Map(contentItems.map((it) => [it.id, it]))
+    const sectionBlockerTargets = (blockers || [])
+      .map((b) => resolveReadinessJumpTarget(b.jumpTo, b, courseId, contentItems))
+      .filter((t) => {
+        if (!t?.jumpTo || t.targetType !== 'ITEM') return false
+        const match = t.jumpTo.match(/^\/teacher\/content-items\/([^/?#]+)/)
+        const item = match ? itemById.get(match[1]) : null
+        return item && item.sectionCode === secCode
+      })
+    const uniqueBlockerUrls = [...new Set(sectionBlockerTargets.map((t) => t.jumpTo))]
+    if (uniqueBlockerUrls.length === 1) {
+      return sectionBlockerTargets[0]
+    }
+  }
+
+  return {
+    jumpTo: fallbackUrl,
+    jumpLabel: `Tiếp tục soạn mục ${secCode}`,
+    targetType: 'SECTION',
+  }
+}
