@@ -25,12 +25,28 @@ export function useCourseSections(courseId) {
   })
 }
 
+export function useAddCourseSection(courseId) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (sectionCode) => coursesApi.addCourseSection(courseId, sectionCode),
+    onSuccess: (sections) => {
+      if (Array.isArray(sections)) {
+        qc.setQueryData(['course-sections', courseId], sections)
+      }
+      qc.invalidateQueries({ queryKey: ['course-sections', courseId] })
+      qc.invalidateQueries({ queryKey: ['course', courseId] })
+      qc.invalidateQueries({ queryKey: ['course-progress', courseId] })
+    },
+  })
+}
+
 export function useDeleteCourseSection(courseId) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (sectionCode) => coursesApi.deleteCourseSection(courseId, sectionCode),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['course-sections', courseId] })
+      qc.invalidateQueries({ queryKey: ['course', courseId] })
       qc.invalidateQueries({ queryKey: ['course-progress', courseId] })
     },
   })

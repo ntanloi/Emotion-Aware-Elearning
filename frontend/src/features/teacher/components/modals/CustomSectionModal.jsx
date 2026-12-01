@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import Modal from '@shared/components/ui/Modal.jsx'
 import { useCreateCustomSection, useUpdateCustomSection } from '@teacher/hooks/useCustomSections.js'
-import { useCreateContentGroup } from '@teacher/hooks/useTeacherContentGroups.js'
+import { useAddCourseSection } from '@shared/hooks/useCourses.js'
 import { ALL_STANDARD_SECTIONS } from '@shared/utils/courseSections.js'
 import { SectionIcon } from '@shared/components/ui/AppIcons.jsx'
 import { useQueryClient } from '@tanstack/react-query'
@@ -64,20 +64,18 @@ export default function CustomSectionModal({
 
   // State phần TOEIC chuẩn
   const [selectedStandardCode, setSelectedStandardCode] = useState(null)
-  const [initialGroupTitle, setInitialGroupTitle] = useState('Nhóm hoạt động 1')
 
   // State mục tùy chỉnh
   const [customTitle, setCustomTitle] = useState('')
   const [customIcon, setCustomIcon] = useState('pin')
 
   const [error, setError] = useState(null)
-  const [submittingStandard, setSubmittingStandard] = useState(false)
 
   const createCustom = useCreateCustomSection(courseId)
   const updateCustom = useUpdateCustomSection(courseId)
-  const createGroup = useCreateContentGroup(courseId, selectedStandardCode || '')
+  const addStandardSection = useAddCourseSection(courseId)
 
-  const saving = createCustom.isPending || updateCustom.isPending || submittingStandard
+  const saving = createCustom.isPending || updateCustom.isPending || addStandardSection.isPending
 
   useEffect(() => {
     if (!open) return
@@ -89,7 +87,6 @@ export default function CustomSectionModal({
     } else {
       setTab('STANDARD')
       setSelectedStandardCode(null)
-      setInitialGroupTitle('Nhóm hoạt động 1')
       setCustomTitle('')
       setCustomIcon('pin')
     }
@@ -97,7 +94,7 @@ export default function CustomSectionModal({
 
   const existingSet = new Set((existingSectionCodes || []).map((c) => (c || '').toUpperCase()))
 
-  // Xử lý thêm phần TOEIC chuẩn
+  // Xử lý thêm phần TOEIC chuẩn (chỉ bật phần học, không tự động tạo Nhóm hoạt động)
   const handleAddStandard = async (e) => {
     e.preventDefault()
     if (!selectedStandardCode) {
@@ -105,18 +102,12 @@ export default function CustomSectionModal({
       return
     }
     setError(null)
-    setSubmittingStandard(true)
     try {
-      const groupTitle = initialGroupTitle.trim() || 'Nhóm hoạt động 1'
-      await createGroup.mutateAsync(groupTitle)
-      qc.invalidateQueries({ queryKey: ['course-sections', courseId] })
-      qc.invalidateQueries({ queryKey: ['course-progress', courseId] })
+      await addStandardSection.mutateAsync(selectedStandardCode)
       onSelectSection?.(selectedStandardCode)
       onClose?.()
     } catch (err) {
       setError(err?.response?.data?.error || err?.message || 'Có lỗi xảy ra khi tạo phần học')
-    } finally {
-      setSubmittingStandard(false)
     }
   }
 
@@ -322,18 +313,6 @@ export default function CustomSectionModal({
               )
             })}
           </div>
-
-          {selectedStandardCode && (
-            <div className="field" style={{ marginBottom: 16 }}>
-              <label style={{ fontSize: 13, fontWeight: 600 }}>Tên nhóm hoạt động đầu tiên</label>
-              <input
-                type="text"
-                value={initialGroupTitle}
-                onChange={(e) => setInitialGroupTitle(e.target.value)}
-                placeholder="VD: Nhóm hoạt động 1, Bài 1..."
-              />
-            </div>
-          )}
 
           <div className="modal-footer" style={{ marginTop: 12 }}>
             <button type="button" className="btn secondary" onClick={onClose} disabled={saving}>

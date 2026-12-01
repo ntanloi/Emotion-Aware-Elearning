@@ -56,6 +56,10 @@ public class Course {
     @Builder.Default
     private String profile = "TOPIC";
 
+    /** Danh sách mã phần học chuẩn đã thêm vào khoá (phân tách bằng dấu phẩy, vd VOCAB,PART1) */
+    @Column(name = "enabled_sections", length = 500)
+    private String enabledSections;
+
     @Column(name = "submitted_at")
     private LocalDateTime submittedAt;
 
