@@ -151,7 +151,7 @@ class CourseReadinessServiceVideoTest {
     }
 
     @Test
-    @DisplayName("VIDEO_LECTURE with valid media >= 30s reports 1/1 met")
+    @DisplayName("VIDEO_LECTURE with valid media >= 30s and 6 questions reports 1/1 met and PASSED")
     void checkReadiness_validVideo_isCountedAsMet() {
         MediaAsset validMedia = MediaAsset.builder()
                 .id("media-ok")
@@ -166,17 +166,31 @@ class CourseReadinessServiceVideoTest {
                 .title("Video dat chuan")
                 .videoMedia(validMedia)
                 .build();
+        ContentItem practiceItem = ContentItem.builder()
+                .id("item-practice-ok")
+                .sectionCode("PART1")
+                .type("PRACTICE_TEST")
+                .title("Luyen tap Part 1")
+                .build();
+        List<Question> sixQuestions = List.of(
+                Question.builder().id("q1").status("ACTIVE").build(),
+                Question.builder().id("q2").status("ACTIVE").build(),
+                Question.builder().id("q3").status("ACTIVE").build(),
+                Question.builder().id("q4").status("ACTIVE").build(),
+                Question.builder().id("q5").status("ACTIVE").build(),
+                Question.builder().id("q6").status("ACTIVE").build()
+        );
 
         ModerationContext ctx = ModerationContext.builder()
                 .course(course)
                 .profile("TOPIC")
                 .policyVersion(1)
-                .items(List.of(validVideoItem))
+                .items(List.of(validVideoItem, practiceItem))
                 .openedSections(Set.of("PART1"))
-                .itemsBySection(Map.of("PART1", List.of(validVideoItem)))
+                .itemsBySection(Map.of("PART1", List.of(validVideoItem, practiceItem)))
                 .groupsBySection(Collections.emptyMap())
                 .itemsByGroup(Collections.emptyMap())
-                .questionsByItem(Collections.emptyMap())
+                .questionsByItem(Map.of("item-practice-ok", sixQuestions))
                 .build();
 
         when(courseRepository.findById("course-1")).thenReturn(Optional.of(course));
