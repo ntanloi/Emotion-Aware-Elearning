@@ -33,7 +33,7 @@
       "minWordsPerSet": 10, "setSize": [10, 40],
       "requireExample": true, "requireVietnameseExample": true,
       "exampleWords": [4, 35],
-      "recommendAudio": true
+      "requireAudio": true
     },
     "GRAMMAR": {
       "video": "OPTIONAL",

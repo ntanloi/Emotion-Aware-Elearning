@@ -91,7 +91,20 @@ public class CleanCourseFixture {
         groups.add(gVoc);
         items.add(itemVoc);
 
-        VocabWord vw1 = VocabWord.builder().id("vw-1").contentItem(itemVoc).word("contract").partOfSpeech("noun").meaning("hợp đồng, giao kèo").build();
+        MediaAsset audioVw1Uk = MediaAsset.builder()
+                .id("aud-vw-1-uk")
+                .mediaType("AUDIO")
+                .url("https://example.com/contract-uk.mp3")
+                .durationSec(1)
+                .build();
+        VocabWord vw1 = VocabWord.builder()
+                .id("vw-1")
+                .contentItem(itemVoc)
+                .word("contract")
+                .partOfSpeech("noun")
+                .meaning("hợp đồng, giao kèo")
+                .audioUk(audioVw1Uk)
+                .build();
         vocabWords.add(vw1);
         VocabExample ex1 = VocabExample.builder().id("ex-1").vocabWord(vw1).sentence("The company decided to renew the contract with their primary supplier.").meaning("Công ty đã quyết định gia hạn hợp đồng với nhà cung cấp chính.").build();
         examplesByWord.put(vw1.getId(), List.of(ex1));

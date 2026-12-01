@@ -70,6 +70,7 @@ export const RULE_NAMES = {
   'VOC-09': 'Khớp từ loại trong ngữ cảnh',
   'VOC-10': 'Trùng lặp từ vựng trong bộ từ',
   'VOC-11': 'Trùng lặp từ vựng trong khóa học',
+  'VOC-12': 'Âm thanh phát âm từ vựng',
   'VOC-15': 'Số lượng từ trong bộ từ vựng',
 
   // Ngữ pháp
