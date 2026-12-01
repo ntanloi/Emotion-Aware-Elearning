@@ -65,6 +65,13 @@ public class Str07_PartMinQuestionsRule implements ModerationRule {
                 }
 
                 if (activeQuestions < required) {
+                    String jumpTo = ctx.resolveItemOrSectionJumpTo(
+                            part,
+                            "PRACTICE_TEST",
+                            it -> ctx.countActiveQuestions(it.getId()),
+                            required,
+                            id()
+                    );
                     issues.add(RuleIssue.builder()
                             .ruleId(id())
                             .category(category())
@@ -74,7 +81,7 @@ public class Str07_PartMinQuestionsRule implements ModerationRule {
                             .message(String.format("Mục %s chưa đủ số câu hỏi tối thiểu (%d/%d câu hợp lệ).", part, activeQuestions, required))
                             .suggestion(String.format("Bổ sung thêm ít nhất %d câu hỏi cho mục %s.", required - activeQuestions, part))
                             .confidence(1.0f)
-                            .jumpTo("/teacher/courses/" + ctx.getCourse().getId() + "/content?section=" + part)
+                            .jumpTo(jumpTo)
                             .build());
                 }
             }

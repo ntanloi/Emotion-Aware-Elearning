@@ -251,7 +251,13 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
     }
   }
 
-  // 4. Nếu là các luật liên quan đến một mục/section cụ thể
+  // 4. Nếu là các luật liên quan đến một mục/section cụ thể (ưu tiên trỏ thẳng vào bài học cụ thể nếu có)
+  const inferredSection = resolveBlockerSectionCode(issue, contentItems)
+  if (inferredSection) {
+    const itemTarget = resolveSectionItemTarget(inferredSection, issue, contentItems)
+    if (itemTarget) return itemTarget
+  }
+
   const sectionCodes = ['PART1', 'PART2', 'PART3', 'PART4', 'PART5', 'PART6', 'PART7', 'VOCAB', 'GRAMMAR', 'DICTATION']
   for (const code of sectionCodes) {
     if (message.toUpperCase().includes(code)) {
@@ -292,6 +298,76 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
     jumpTo: `/teacher/courses/${courseId}/content`,
     jumpLabel: 'Xem nội dung khóa học',
     targetType: 'CONTENT_PAGE',
+  }
+}
+
+/**
+ * Tìm bài học cụ thể bên trong một section (VOCAB_SET, PRACTICE_TEST, VIDEO_LECTURE, DICTATION_SET)
+ * phù hợp với luật kiểm duyệt hoặc tiêu chí đang cần sửa.
+ */
+function resolveSectionItemTarget(sectionCode, issue, contentItems = []) {
+  if (!sectionCode || !issue || !Array.isArray(contentItems) || contentItems.length === 0) {
+    return null
+  }
+  const upperSec = sectionCode.toUpperCase()
+  const ruleId = (issue.ruleId || '').toUpperCase()
+  const reqKey = issue.reqKey || ''
+  const msg = issue.message || ''
+
+  let targetType = null
+  if (
+    upperSec === 'VOCAB' &&
+    (ruleId === 'STR-09' || ruleId.startsWith('VOC-') || reqKey === 'minWords' || /từ vựng|bộ từ|số từ/i.test(msg))
+  ) {
+    targetType = 'VOCAB_SET'
+  } else if (
+    upperSec.startsWith('PART') &&
+    (ruleId === 'STR-07' || ruleId === 'STR-13' || /^P\d+/.test(ruleId) || reqKey === 'minQuestions' || /câu hỏi/i.test(msg))
+  ) {
+    targetType = 'PRACTICE_TEST'
+  } else if (
+    upperSec.startsWith('PART') &&
+    (ruleId === 'STR-06' || ruleId === 'STR-12' || ruleId.startsWith('MED-') || reqKey === 'video' || /video/i.test(msg))
+  ) {
+    targetType = 'VIDEO_LECTURE'
+  } else if (
+    upperSec === 'DICTATION' &&
+    (ruleId === 'STR-11' || ruleId.startsWith('DIC-') || reqKey === 'minSentences' || /chính tả|câu nghe/i.test(msg))
+  ) {
+    targetType = 'DICTATION_SET'
+  }
+
+  if (!targetType) return null
+
+  const candidates = contentItems.filter(
+    (it) => (it?.sectionCode || '').toUpperCase() === upperSec && it?.type === targetType
+  )
+  if (candidates.length === 0) return null
+
+  let chosen = candidates[0]
+  if (targetType === 'VIDEO_LECTURE') {
+    const missingMedia = candidates.find((it) => !it.videoUrl)
+    if (missingMedia) chosen = missingMedia
+  }
+
+  const resolvedRule =
+    issue.ruleId ||
+    (targetType === 'VOCAB_SET'
+      ? 'STR-09'
+      : targetType === 'PRACTICE_TEST'
+      ? 'STR-07'
+      : targetType === 'DICTATION_SET'
+      ? 'STR-11'
+      : targetType === 'VIDEO_LECTURE'
+      ? 'STR-12'
+      : '')
+  const ruleQuery = resolvedRule ? `?focusRule=${encodeURIComponent(resolvedRule)}` : ''
+
+  return {
+    jumpTo: `/teacher/content-items/${chosen.id}${ruleQuery}`,
+    jumpLabel: chosen.title ? `Sửa bài: "${chosen.title}"` : 'Đến bài học cần sửa',
+    targetType: 'ITEM',
+    targetTitle: chosen.title,
   }
 }
 
@@ -363,9 +439,13 @@ export function resolveReadinessJumpTarget(url, issue, courseId, contentItems = 
       }
     }
 
-    // 5. Link đã có ?section=... cụ thể
+    // 5. Link đã có ?section=... cụ thể: nếu trỏ tới lỗi câu hỏi/từ vựng/video/chính tả của một bài học -> nâng cấp thẳng tới trang bài học đó
     const sectionParam = params.get('section')
     if (sectionParam) {
+      const itemTarget = resolveSectionItemTarget(sectionParam, issue, contentItems)
+      if (itemTarget) {
+        return itemTarget
+      }
       return {
         jumpTo: rawUrl,
         jumpLabel: `Đến mục: ${sectionParam}`,
@@ -390,7 +470,14 @@ export function resolveSectionContinueTarget(section, blockers = [], courseId, c
 
   const unmetItemTargets = (section?.requirements || [])
     .filter((r) => !r.met && r.jumpTo)
-    .map((r) => resolveReadinessJumpTarget(r.jumpTo, { targetType: 'SECTION', targetId: secCode }, courseId, contentItems))
+    .map((r) =>
+      resolveReadinessJumpTarget(
+        r.jumpTo,
+        { targetType: 'SECTION', targetId: secCode, reqKey: r.key, message: r.label },
+        courseId,
+        contentItems
+      )
+    )
     .filter((t) => t?.targetType === 'ITEM' && t?.jumpTo)
 
   const uniqueUnmetUrls = [...new Set(unmetItemTargets.map((t) => t.jumpTo))]
@@ -557,4 +644,14 @@ export function filterVisibleReadinessSections(
   })
 
   return (allSections || []).filter((s) => s?.code && allowedSet.has(s.code.toUpperCase()))
+}
+
+/**
+ * Trả về số điều kiện bắt buộc chưa thỏa mãn từ báo cáo readiness.
+ */
+export function getUnmetReadinessCount(readiness) {
+  if (!readiness) return 0
+  if (Array.isArray(readiness.blockers)) return readiness.blockers.length
+  const n = Number(readiness.blockerCount)
+  return Number.isFinite(n) && n > 0 ? n : 0
 }

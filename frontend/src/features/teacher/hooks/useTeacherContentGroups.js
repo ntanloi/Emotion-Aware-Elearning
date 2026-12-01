@@ -10,7 +10,10 @@ export function useCreateContentGroup(courseId, sectionCode) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (title) => groupsApi.createContentGroup({ courseId, sectionCode, title }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['content-tree', courseId, sectionCode] }) },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['content-tree', courseId, sectionCode] })
+      qc.invalidateQueries({ queryKey: ['course-readiness', courseId] })
+    },
   })
 }
 
@@ -26,7 +29,10 @@ export function useDeleteContentGroup(courseId, sectionCode) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (groupId) => groupsApi.deleteContentGroup(groupId),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['content-tree', courseId, sectionCode] }) },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['content-tree', courseId, sectionCode] })
+      qc.invalidateQueries({ queryKey: ['course-readiness', courseId] })
+    },
   })
 }
 

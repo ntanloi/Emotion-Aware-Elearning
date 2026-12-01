@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { getCourseReadiness } from '@teacher/api/teacher.js'
 import { useSubmitCourse } from '@teacher/hooks/useTeacherCourses.js'
 import { listContentItems } from '@shared/api/contentItems.js'
@@ -122,6 +123,7 @@ const SECTION_STANDARDS = {
 
 export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubmitted }) {
   const navigate = useNavigate()
+  const qc = useQueryClient()
   const [data, setData] = useState(null)
   const [contentItems, setContentItems] = useState([])
   const [activeSectionCodes, setActiveSectionCodes] = useState([])
@@ -145,6 +147,9 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
         getCourse(courseId).catch(() => null),
       ])
       setData(res)
+      if (res) {
+        qc.setQueryData(['course-readiness', courseId], res)
+      }
       if (Array.isArray(items)) {
         setContentItems(items)
       }
@@ -191,11 +196,15 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
     })
   }
 
-  const handleJump = (url, issue = null) => {
-    const target = resolveReadinessJumpTarget(url, issue, courseId, contentItems)
+  const navigateToTarget = (target) => {
     if (!target?.jumpTo) return
     onClose()
     navigate(target.jumpTo)
+  }
+
+  const handleJump = (url, issue = null) => {
+    const target = resolveReadinessJumpTarget(url, issue, courseId, contentItems)
+    navigateToTarget(target)
   }
 
   // Chỉ hiển thị các phần/Part hiện có trong khóa học (tự cập nhật khi thêm/xóa nội dung)
@@ -661,7 +670,7 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
                                       borderRadius: 6, cursor: 'pointer',
                                       transition: 'all 0.15s ease'
                                     }}
-                                    onClick={() => handleJump(continueTarget.jumpTo, { targetType: continueTarget.targetType, targetId: sec.code })}
+                                    onClick={() => navigateToTarget(continueTarget)}
                                   >
                                     <span>Tiếp tục soạn</span>
                                     <ArrowRight size={14} />
@@ -696,7 +705,12 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
                               {sec.requirements.map((req, rIdx) => {
                                 const remaining = Math.max(0, req.required - req.actual)
                                 const reqTarget = req.jumpTo
-                                  ? resolveReadinessJumpTarget(req.jumpTo, { targetType: 'SECTION', targetId: sec.code }, courseId, contentItems)
+                                  ? resolveReadinessJumpTarget(
+                                      req.jumpTo,
+                                      { targetType: 'SECTION', targetId: sec.code, reqKey: req.key, message: req.label },
+                                      courseId,
+                                      contentItems
+                                    )
                                   : null
                                 return (
                                   <div
@@ -704,11 +718,11 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
                                     role={reqTarget?.jumpTo ? 'button' : undefined}
                                     tabIndex={reqTarget?.jumpTo ? 0 : undefined}
                                     title={reqTarget?.jumpLabel || undefined}
-                                    onClick={reqTarget?.jumpTo ? () => handleJump(req.jumpTo, { targetType: 'SECTION', targetId: sec.code }) : undefined}
+                                    onClick={reqTarget?.jumpTo ? () => navigateToTarget(reqTarget) : undefined}
                                     onKeyDown={reqTarget?.jumpTo ? (e) => {
                                       if (e.key === 'Enter' || e.key === ' ') {
                                         e.preventDefault()
-                                        handleJump(req.jumpTo, { targetType: 'SECTION', targetId: sec.code })
+                                        navigateToTarget(reqTarget)
                                       }
                                     } : undefined}
                                     style={{
@@ -804,7 +818,7 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
                                           boxShadow: '0 1px 2px rgba(194, 65, 12, 0.2)',
                                           transition: 'all 0.15s ease'
                                         }}
-                                        onClick={() => handleJump(b.jumpTo, b)}
+                                        onClick={() => navigateToTarget(target)}
                                       >
                                         <span>Sửa ngay</span>
                                         <ArrowRight size={13} />

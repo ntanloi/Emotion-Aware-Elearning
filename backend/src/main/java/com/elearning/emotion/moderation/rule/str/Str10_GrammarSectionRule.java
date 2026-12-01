@@ -83,6 +83,16 @@ public class Str10_GrammarSectionRule implements ModerationRule {
         }
 
         if (uniqueTopicCodes.size() < minTopics) {
+            ContentItem incompleteArticle = grammarItems.stream()
+                    .filter(it -> "GRAMMAR_ARTICLE".equals(it.getType()))
+                    .filter(it -> it.getTopicCode() == null || it.getTopicCode().isBlank()
+                            || grammarTopicService.getTopicByCode(it.getTopicCode()).isEmpty()
+                            || htmlSanitizerService.toBodyText(it.getBodyHtml()).length() < minArticleChars)
+                    .findFirst()
+                    .orElse(null);
+            String jumpTo = incompleteArticle != null
+                    ? "/teacher/content-items/" + incompleteArticle.getId() + "?focusRule=" + id()
+                    : "/teacher/courses/" + ctx.getCourse().getId() + "/content?section=GRAMMAR";
             issues.add(RuleIssue.builder()
                     .ruleId(id())
                     .category(category())
@@ -92,7 +102,7 @@ public class Str10_GrammarSectionRule implements ModerationRule {
                     .message(String.format("Mục Ngữ pháp (GRAMMAR) chưa đủ số chủ điểm tối thiểu (%d/%d chủ điểm khác nhau).", uniqueTopicCodes.size(), minTopics))
                     .suggestion(String.format("Soạn thêm ít nhất %d bài ngữ pháp với các chủ điểm khác nhau.", minTopics - uniqueTopicCodes.size()))
                     .confidence(1.0f)
-                    .jumpTo("/teacher/courses/" + ctx.getCourse().getId() + "/content?section=GRAMMAR")
+                    .jumpTo(jumpTo)
                     .build());
         }
 

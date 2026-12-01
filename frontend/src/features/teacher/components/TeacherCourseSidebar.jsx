@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { NavLink, Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useCustomSections, useDeleteCustomSection } from '@teacher/hooks/useCustomSections.js'
 import { useCourse, useCourseSections, useDeleteCourseSection } from '@shared/hooks/useCourses.js'
+import { useCourseReadiness } from '@teacher/hooks/useTeacherCourses.js'
 import { getVisibleStandardSections } from '@shared/utils/courseSections.js'
+import { getUnmetReadinessCount } from '@teacher/utils/rejectReasonParser.js'
 import CustomSectionModal from '@teacher/components/modals/CustomSectionModal.jsx'
 import CourseReadinessModal from '@teacher/components/modals/CourseReadinessModal.jsx'
-import { CheckCircle2, Pencil, Trash2, Plus, ArrowLeft, LayoutDashboard, BookOpen } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Pencil, Trash2, Plus, ArrowLeft, LayoutDashboard, BookOpen } from 'lucide-react'
 import { SectionIcon } from '@shared/components/ui/AppIcons.jsx'
 import { useToast, useConfirm } from '@shared/context/AppUIContext.jsx'
 
@@ -26,6 +28,8 @@ export default function TeacherCourseSidebar({ activeSection, courseId: courseId
   const { data: course } = useCourse(courseId)
   const { data: activeSectionCodes = [] } = useCourseSections(courseId)
   const { data: customSections = [] } = useCustomSections(courseId)
+  const { data: readiness } = useCourseReadiness(courseId)
+  const unmetCount = getUnmetReadinessCount(readiness)
   const deleteCustomSection = useDeleteCustomSection(courseId)
   const deleteStandardSection = useDeleteCourseSection(courseId)
 
@@ -264,26 +268,30 @@ export default function TeacherCourseSidebar({ activeSection, courseId: courseId
 
         <button
           type="button"
-          style={{
-            marginTop: 8,
-            width: '100%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            background: 'var(--surface-2, #f3f4f6)',
-            border: '1px solid var(--border)',
-            borderRadius: 8,
-            padding: '8px 12px',
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: 'pointer',
-            color: 'var(--text-main)',
-          }}
+          className={`btn-readiness-check ${unmetCount > 0 ? 'has-unmet' : ''}`}
           onClick={() => setReadinessOpen(true)}
+          aria-label={
+            unmetCount > 0
+              ? `Điều kiện gửi duyệt (${unmetCount} điều kiện chưa thỏa mãn)`
+              : 'Điều kiện gửi duyệt'
+          }
+          title={
+            unmetCount > 0
+              ? `Còn ${unmetCount} điều kiện chưa thỏa mãn — Bấm để xem chi tiết`
+              : 'Điều kiện gửi duyệt khóa học'
+          }
         >
-          <CheckCircle2 size={15} color="#059669" />
+          {unmetCount > 0 ? (
+            <AlertCircle size={15} color="#dc2626" style={{ flexShrink: 0 }} />
+          ) : (
+            <CheckCircle2 size={15} color="#059669" style={{ flexShrink: 0 }} />
+          )}
           <span>Điều kiện gửi duyệt</span>
+          {unmetCount > 0 && (
+            <span className="readiness-sidebar-badge" aria-hidden="true">
+              {unmetCount > 99 ? '99+' : unmetCount}
+            </span>
+          )}
         </button>
       </div>
 

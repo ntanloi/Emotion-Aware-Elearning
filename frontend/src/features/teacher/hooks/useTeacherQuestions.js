@@ -23,10 +23,12 @@ export function useCreateQuestion(contentItemId) {
   return useMutation({
     mutationFn: (payload) =>
       questionsApi.createQuestion({ contentItemId, ...payload }),
-    onSuccess: () =>
-      { qc.invalidateQueries({
+    onSuccess: () => {
+      qc.invalidateQueries({
         queryKey: ["questions", "teacher-view", contentItemId],
-      }) },
+      });
+      qc.invalidateQueries({ queryKey: ["course-readiness"] });
+    },
   });
 }
 
@@ -34,10 +36,12 @@ export function useUpdateQuestion(contentItemId) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, payload }) => questionsApi.updateQuestion(id, payload),
-    onSuccess: () =>
-      { qc.invalidateQueries({
+    onSuccess: () => {
+      qc.invalidateQueries({
         queryKey: ["questions", "teacher-view", contentItemId],
-      }) },
+      });
+      qc.invalidateQueries({ queryKey: ["course-readiness"] });
+    },
   });
 }
 
@@ -45,10 +49,12 @@ export function useDeleteQuestion(contentItemId) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id) => questionsApi.deleteQuestion(id),
-    onSuccess: () =>
-      { qc.invalidateQueries({
+    onSuccess: () => {
+      qc.invalidateQueries({
         queryKey: ["questions", "teacher-view", contentItemId],
-      }) },
+      });
+      qc.invalidateQueries({ queryKey: ["course-readiness"] });
+    },
   });
 }
 
@@ -57,10 +63,12 @@ export function useToggleQuestionStatus(contentItemId) {
   return useMutation({
     mutationFn: ({ id, status }) =>
       questionsApi.toggleQuestionStatus(id, status),
-    onSuccess: () =>
-      { qc.invalidateQueries({
+    onSuccess: () => {
+      qc.invalidateQueries({
         queryKey: ["questions", "teacher-view", contentItemId],
-      }) },
+      });
+      qc.invalidateQueries({ queryKey: ["course-readiness"] });
+    },
   });
 }
 
@@ -69,10 +77,12 @@ export function useBulkUpdateQuestionStatus(contentItemId) {
   return useMutation({
     mutationFn: (status) =>
       questionsApi.bulkUpdateQuestionStatus(contentItemId, status),
-    onSuccess: () =>
-      { qc.invalidateQueries({
+    onSuccess: () => {
+      qc.invalidateQueries({
         queryKey: ["questions", "teacher-view", contentItemId],
-      }) },
+      });
+      qc.invalidateQueries({ queryKey: ["course-readiness"] });
+    },
   });
 }
 

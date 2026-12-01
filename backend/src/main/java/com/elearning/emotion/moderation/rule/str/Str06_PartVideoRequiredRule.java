@@ -58,7 +58,7 @@ public class Str06_PartVideoRequiredRule implements ModerationRule {
                             .message(String.format("Mục %s đã mở nhưng chưa có nhóm hoạt động nào chứa video bài giảng.", part))
                             .suggestion("Mỗi phần luyện thi TOEIC (Part 1-7) cần tối thiểu một nhóm hoạt động có video bài giảng hướng dẫn.")
                             .confidence(1.0f)
-                            .jumpTo("/teacher/courses/" + ctx.getCourse().getId() + "/content?section=" + part)
+                            .jumpTo(ctx.resolveItemOrSectionJumpTo(part, "VIDEO_LECTURE", null, 1, id()))
                             .build());
                 }
             }

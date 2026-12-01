@@ -1,11 +1,23 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as coursesApi from '@shared/api/courses.js'
+import { getCourseReadiness } from '@teacher/api/teacher.js'
+
+/** Lấy báo cáo điều kiện gửi duyệt của khoá học (chia sẻ cache với sidebar & modal) */
+export function useCourseReadiness(courseId) {
+  return useQuery({
+    queryKey: ['course-readiness', courseId],
+    queryFn: () => getCourseReadiness(courseId),
+    enabled: Boolean(courseId),
+    staleTime: 10000,
+  })
+}
 
 /** Đồng bộ lại danh sách + chi tiết khoá học sau khi giáo viên thao tác ghi */
 function useInvalidateCourses() {
   const qc = useQueryClient()
   return () => {
     qc.invalidateQueries({ queryKey: ['courses'] })
+    qc.invalidateQueries({ queryKey: ['course-readiness'] })
   }
 }
 

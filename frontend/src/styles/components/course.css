@@ -36,6 +36,65 @@
   background: var(--accent-soft);
 }
 
+/* Nút kiểm tra Điều kiện gửi duyệt + badge tròn đỏ giống thông báo */
+.btn-readiness-check {
+  position: relative;
+  margin-top: 8px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--surface-2, #f3f4f6);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--text-main);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.btn-readiness-check:hover {
+  background: var(--surface-1, #ffffff);
+  border-color: var(--accent, #2563eb);
+}
+
+.btn-readiness-check.has-unmet {
+  background: #fff5f5;
+  border-color: #fecaca;
+}
+
+.btn-readiness-check.has-unmet:hover {
+  background: #fef2f2;
+  border-color: #f87171;
+}
+
+.readiness-sidebar-badge {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--bad, #ef4444);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.38);
+  pointer-events: none;
+}
+
 /* Mục tùy chỉnh: ẩn nút sửa/xóa mặc định, hiện khi hover */
 .custom-section-link {
   position: relative;

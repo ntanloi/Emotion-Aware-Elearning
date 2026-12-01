@@ -36,6 +36,7 @@ export function useAddCourseSection(courseId) {
       qc.invalidateQueries({ queryKey: ['course-sections', courseId] })
       qc.invalidateQueries({ queryKey: ['course', courseId] })
       qc.invalidateQueries({ queryKey: ['course-progress', courseId] })
+      qc.invalidateQueries({ queryKey: ['course-readiness', courseId] })
     },
   })
 }
@@ -48,6 +49,7 @@ export function useDeleteCourseSection(courseId) {
       qc.invalidateQueries({ queryKey: ['course-sections', courseId] })
       qc.invalidateQueries({ queryKey: ['course', courseId] })
       qc.invalidateQueries({ queryKey: ['course-progress', courseId] })
+      qc.invalidateQueries({ queryKey: ['course-readiness', courseId] })
     },
   })
 }
