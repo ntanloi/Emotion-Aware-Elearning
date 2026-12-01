@@ -62,6 +62,7 @@ public class ContentGroupService {
                     "Nhóm này vẫn còn " + remaining + " hoạt động bên trong — hãy xoá/di chuyển hết trước khi xoá Nhóm");
         }
         Course course = group.getCourse();
+        courseService.ensureEnabledSection(course, group.getSectionCode());
         contentGroupRepository.delete(group);
         courseService.notifyContentChanged(course);
     }

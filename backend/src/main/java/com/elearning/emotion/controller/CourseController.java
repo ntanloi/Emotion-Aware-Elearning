@@ -2,6 +2,7 @@ package com.elearning.emotion.controller;
 
 import com.elearning.emotion.dto.CourseCreateRequest;
 import com.elearning.emotion.dto.CourseDto;
+import com.elearning.emotion.dto.CourseSectionAddRequest;
 import com.elearning.emotion.dto.CourseUpdateRequest;
 import com.elearning.emotion.entity.ContentGroup;
 import com.elearning.emotion.entity.ContentItem;
@@ -12,6 +13,7 @@ import com.elearning.emotion.repository.CourseRepository;
 import com.elearning.emotion.service.CourseAccessService;
 import com.elearning.emotion.service.CourseReviewService;
 import com.elearning.emotion.service.CourseService;
+import com.elearning.emotion.service.SectionCodes;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,7 +21,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -128,14 +129,14 @@ public class CourseController {
         return CourseDto.fromTeacher(courseService.cancelSubmit(teacherId, id));
     }
 
-    // Lấy danh sách các sectionCode thực tế đang có nhóm hoặc hoạt động trong khoá học
+    // Lấy danh sách các sectionCode thực tế đang bật hoặc đã có nhóm/hoạt động trong khoá học
     @GetMapping("/{id}/sections")
     public List<String> getCourseSections(@PathVariable String id, @AuthenticationPrincipal String userId) {
         Course course = courseRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Khong tim thay khoa hoc"));
         courseAccessService.validateCanView(userId, course);
 
-        Set<String> opened = new LinkedHashSet<>();
+        Set<String> opened = SectionCodes.parseCodes(course.getEnabledSections());
         contentGroupRepository.findByCourseId(id).forEach(g -> {
             if (g.getSectionCode() != null && !g.getSectionCode().isBlank()) {
                 opened.add(g.getSectionCode().toUpperCase());
@@ -149,7 +150,17 @@ public class CourseController {
         return new ArrayList<>(opened);
     }
 
-    // Xoá một mục sectionCode (xoá toàn bộ nhóm rỗng hoặc toàn bộ nội dung trong mục này)
+    // Thêm một phần học TOEIC chuẩn vào khoá học (không tự động tạo Nhóm hoạt động rỗng)
+    @PostMapping("/{id}/sections")
+    @PreAuthorize("hasRole('TEACHER')")
+    public List<String> addCourseSection(@PathVariable String id,
+                                         @Valid @RequestBody CourseSectionAddRequest req,
+                                         @AuthenticationPrincipal String teacherId) {
+        courseService.addSection(teacherId, id, req.sectionCode());
+        return getCourseSections(id, teacherId);
+    }
+
+    // Xoá một mục sectionCode (xoá toàn bộ nhóm rỗng và gỡ khỏi danh sách section đang bật)
     @DeleteMapping("/{id}/sections/{sectionCode}")
     @PreAuthorize("hasRole('TEACHER')")
     public void deleteCourseSection(@PathVariable String id,
@@ -166,6 +177,7 @@ public class CourseController {
 
         List<ContentGroup> groups = contentGroupRepository.findByCourseIdAndSectionCodeOrderByOrderIndex(id, upperCode);
         contentGroupRepository.deleteAll(groups);
+        courseService.removeEnabledSection(course, upperCode);
         courseService.notifyContentChanged(course);
     }
 }

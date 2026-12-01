@@ -67,6 +67,15 @@ public class ContentItem {
     public boolean isVideoLecture() {
         return "VIDEO_LECTURE".equals(type);
     }
+
+    /** Kiểm tra bài giảng VIDEO_LECTURE đã được gắn media/link video hợp lệ hay chưa */
+    public boolean hasAttachedVideo() {
+        if (!isVideoLecture() || videoMedia == null) {
+            return false;
+        }
+        String url = videoMedia.getUrl();
+        return url == null || !url.isBlank();
+    }
     public MediaAsset getVideo() {
         return this.videoMedia;
     }

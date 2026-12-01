@@ -1,5 +1,7 @@
 package com.elearning.emotion.service;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
@@ -17,5 +19,31 @@ public final class SectionCodes {
 
     public static boolean isValid(String sectionCode) {
         return FIXED.contains(sectionCode) || (sectionCode != null && sectionCode.startsWith("CUSTOM_"));
+    }
+
+    public static boolean isStandard(String sectionCode) {
+        if (sectionCode == null) return false;
+        return FIXED.contains(sectionCode.trim().toUpperCase());
+    }
+
+    public static Set<String> parseCodes(String raw) {
+        Set<String> result = new LinkedHashSet<>();
+        if (raw == null || raw.isBlank()) {
+            return result;
+        }
+        for (String token : raw.split(",")) {
+            String clean = token.trim().toUpperCase();
+            if (!clean.isEmpty() && FIXED.contains(clean)) {
+                result.add(clean);
+            }
+        }
+        return result;
+    }
+
+    public static String joinCodes(Collection<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return null;
+        }
+        return String.join(",", codes);
     }
 }

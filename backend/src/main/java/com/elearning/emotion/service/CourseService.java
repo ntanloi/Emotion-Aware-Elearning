@@ -680,6 +680,54 @@ public class CourseService {
         return course;
     }
 
+    /** Thêm 1 phần học TOEIC chuẩn vào sidebar khoá học mà không tự tạo Nhóm hoạt động rỗng */
+    public List<String> addSection(String teacherId, String courseId, String sectionCode) {
+        if (!SectionCodes.isStandard(sectionCode)) {
+            throw new IllegalArgumentException("Mã phần học không hợp lệ: " + sectionCode);
+        }
+        Course course = getOwnedOrThrow(teacherId, courseId);
+        validateCanModifyCourseContent(course);
+
+        if (appendEnabledSection(course, sectionCode)) {
+            notifyContentChanged(course);
+        }
+        return new ArrayList<>(SectionCodes.parseCodes(course.getEnabledSections()));
+    }
+
+    /** Đảm bảo mã phần học chuẩn vẫn được giữ trên sidebar (dùng khi xoá nhóm hoạt động cuối cùng) */
+    public boolean ensureEnabledSection(Course course, String sectionCode) {
+        if (course == null || !SectionCodes.isStandard(sectionCode)) {
+            return false;
+        }
+        return appendEnabledSection(course, sectionCode);
+    }
+
+    private boolean appendEnabledSection(Course course, String sectionCode) {
+        String upperCode = sectionCode.trim().toUpperCase();
+        Set<String> codes = SectionCodes.parseCodes(course.getEnabledSections());
+        if (codes.add(upperCode)) {
+            course.setEnabledSections(SectionCodes.joinCodes(codes));
+            courseRepository.save(course);
+            return true;
+        }
+        return false;
+    }
+
+    /** Gỡ 1 mã phần học chuẩn khỏi danh sách enabled_sections của khoá học */
+    public boolean removeEnabledSection(Course course, String sectionCode) {
+        if (course == null || sectionCode == null || sectionCode.isBlank()) {
+            return false;
+        }
+        String upperCode = sectionCode.trim().toUpperCase();
+        Set<String> codes = SectionCodes.parseCodes(course.getEnabledSections());
+        if (codes.remove(upperCode)) {
+            course.setEnabledSections(SectionCodes.joinCodes(codes));
+            courseRepository.save(course);
+            return true;
+        }
+        return false;
+    }
+
     public Course getOwnedOrThrowWithLock(String teacherId, String courseId) {
         Course course = courseRepository.findByIdWithLock(courseId)
                 .or(() -> courseRepository.findByIdForUpdate(courseId))

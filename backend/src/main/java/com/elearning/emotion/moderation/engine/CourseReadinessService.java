@@ -90,8 +90,10 @@ public class CourseReadinessService {
             List<ContentItem> items = ctx.getSectionItems(secCode);
 
             if (secCode.startsWith("PART")) {
-                // Yêu cầu video
-                int videoCount = (int) items.stream().filter(ContentItem::isVideoLecture).count();
+                // Yêu cầu video (chỉ tính bài giảng VIDEO_LECTURE đã gắn file/link hợp lệ và đạt thời lượng tối thiểu nếu có)
+                int videoCount = (int) items.stream()
+                        .filter(it -> isValidAttachedVideo(it, minVideoDuration))
+                        .count();
                 reqs.add(ReadinessReportDto.RequirementDto.builder()
                         .key("video")
                         .label("Video bài giảng")
@@ -179,8 +181,21 @@ public class CourseReadinessService {
                         .build());
             }
 
-            boolean hasSectionBlocker = blockers.stream().anyMatch(b -> secCode.equalsIgnoreCase(b.getTargetId()));
-            String secStatus = hasSectionBlocker ? "BLOCKED" : "PASSED";
+            Set<String> sectionItemIds = new HashSet<>();
+            Set<String> sectionMediaIds = new HashSet<>();
+            for (ContentItem it : items) {
+                if (it.getId() != null) sectionItemIds.add(it.getId());
+                if (it.getVideoMedia() != null && it.getVideoMedia().getId() != null) {
+                    sectionMediaIds.add(it.getVideoMedia().getId());
+                }
+            }
+            boolean hasSectionBlocker = blockers.stream().anyMatch(b ->
+                    secCode.equalsIgnoreCase(b.getTargetId())
+                    || ("ITEM".equalsIgnoreCase(b.getTargetType()) && b.getTargetId() != null && sectionItemIds.contains(b.getTargetId()))
+                    || ("MEDIA".equalsIgnoreCase(b.getTargetType()) && b.getTargetId() != null && sectionMediaIds.contains(b.getTargetId()))
+            );
+            boolean allRequirementsMet = reqs.stream().allMatch(ReadinessReportDto.RequirementDto::isMet);
+            String secStatus = (hasSectionBlocker || !allRequirementsMet) ? "BLOCKED" : "PASSED";
 
             sectionReports.add(ReadinessReportDto.SectionReadinessDto.builder()
                     .code(secCode)
@@ -203,13 +218,21 @@ public class CourseReadinessService {
                 .build();
     }
 
+    private boolean isValidAttachedVideo(ContentItem item, int minVideoDuration) {
+        if (item == null || !item.hasAttachedVideo()) {
+            return false;
+        }
+        Integer durationSec = item.getVideoMedia().getDurationSec();
+        return durationSec == null || durationSec >= minVideoDuration;
+    }
+
     private String resolveVideoRequirementJumpTo(String courseId, String secCode, List<ContentItem> items, int minDurationSec) {
         if (items != null) {
             List<ContentItem> videos = items.stream()
                     .filter(ContentItem::isVideoLecture)
                     .toList();
             Optional<ContentItem> missingOrIncomplete = videos.stream()
-                    .filter(it -> it.getVideoMedia() == null
+                    .filter(it -> !it.hasAttachedVideo()
                             || it.getVideoMedia().getDurationSec() == null
                             || it.getVideoMedia().getDurationSec() < minDurationSec)
                     .findFirst();
