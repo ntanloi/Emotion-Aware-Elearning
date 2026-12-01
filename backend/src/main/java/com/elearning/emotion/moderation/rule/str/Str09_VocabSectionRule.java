@@ -55,6 +55,13 @@ public class Str09_VocabSectionRule implements ModerationRule {
         }
 
         if (uniqueWords.size() < minWords) {
+            String jumpTo = ctx.resolveItemOrSectionJumpTo(
+                    "VOCAB",
+                    "VOCAB_SET",
+                    it -> ctx.getItemVocabWords(it.getId()).size(),
+                    minWords,
+                    id()
+            );
             issues.add(RuleIssue.builder()
                     .ruleId(id())
                     .category(category())
@@ -64,11 +71,18 @@ public class Str09_VocabSectionRule implements ModerationRule {
                     .message(String.format("Mục Từ vựng (VOCAB) chưa đủ số từ tối thiểu (%d/%d từ không trùng lặp).", uniqueWords.size(), minWords))
                     .suggestion(String.format("Bổ sung thêm ít nhất %d từ vựng vào mục này.", minWords - uniqueWords.size()))
                     .confidence(1.0f)
-                    .jumpTo("/teacher/courses/" + ctx.getCourse().getId() + "/content?section=VOCAB")
+                    .jumpTo(jumpTo)
                     .build());
         }
 
         if (!hasSetMeetingMin) {
+            String jumpTo = ctx.resolveItemOrSectionJumpTo(
+                    "VOCAB",
+                    "VOCAB_SET",
+                    it -> ctx.getItemVocabWords(it.getId()).size(),
+                    minWordsPerSet,
+                    id()
+            );
             issues.add(RuleIssue.builder()
                     .ruleId(id())
                     .category(category())
@@ -78,7 +92,7 @@ public class Str09_VocabSectionRule implements ModerationRule {
                     .message(String.format("Mục Từ vựng cần có ít nhất 1 bộ từ vựng chứa từ %d từ trở lên.", minWordsPerSet))
                     .suggestion("Tạo hoặc bổ sung thêm từ vào một bộ từ vựng để đạt quy chuẩn tối thiểu.")
                     .confidence(1.0f)
-                    .jumpTo("/teacher/courses/" + ctx.getCourse().getId() + "/content?section=VOCAB")
+                    .jumpTo(jumpTo)
                     .build());
         }
 

@@ -29,7 +29,10 @@ export function useDeletePassage(contentItemId) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id) => passagesApi.deletePassage(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['passages', contentItemId] }) },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['passages', contentItemId] })
+      qc.invalidateQueries({ queryKey: ['course-readiness'] })
+    },
   })
 }
 
@@ -40,6 +43,7 @@ export function useTogglePassageStatus(contentItemId) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['passages', contentItemId] })
       qc.invalidateQueries({ queryKey: ['questions', 'teacher-view', contentItemId] })
+      qc.invalidateQueries({ queryKey: ['course-readiness'] })
     },
   })
 }
@@ -51,6 +55,7 @@ export function useBulkUpdatePassageStatus(contentItemId) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['passages', contentItemId] })
       qc.invalidateQueries({ queryKey: ['questions', 'teacher-view', contentItemId] })
+      qc.invalidateQueries({ queryKey: ['course-readiness'] })
     },
   })
 }

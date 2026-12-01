@@ -121,7 +121,13 @@ public class CourseReadinessService {
                         .actual(actualQ)
                         .met(actualQ >= minQ)
                         .severity("BLOCKER")
-                        .jumpTo(resolveSingleItemJumpTo(courseId, secCode, items, "PRACTICE_TEST"))
+                        .jumpTo(ctx.resolveItemOrSectionJumpTo(
+                                secCode,
+                                "PRACTICE_TEST",
+                                it -> ctx.countActiveQuestions(it.getId()),
+                                minQ,
+                                actualQ < minQ ? "STR-07" : null
+                        ))
                         .build());
 
             } else if ("VOCAB".equals(secCode)) {
@@ -139,17 +145,31 @@ public class CourseReadinessService {
                         .actual(uniqueWords.size())
                         .met(uniqueWords.size() >= minWords)
                         .severity("BLOCKER")
-                        .jumpTo(resolveSingleItemJumpTo(courseId, "VOCAB", items, "VOCAB_SET"))
+                        .jumpTo(ctx.resolveItemOrSectionJumpTo(
+                                "VOCAB",
+                                "VOCAB_SET",
+                                it -> ctx.getItemVocabWords(it.getId()).size(),
+                                minWords,
+                                uniqueWords.size() < minWords ? "STR-09" : null
+                        ))
                         .build());
 
             } else if ("GRAMMAR".equals(secCode)) {
                 int minTopics = sectionsNode != null && sectionsNode.has("GRAMMAR") ? sectionsNode.path("GRAMMAR").path("minTopics").asInt(8) : 8;
                 Set<String> topics = new HashSet<>();
+                ContentItem firstMissingTopic = null;
                 for (ContentItem it : items) {
-                    if ("GRAMMAR_ARTICLE".equals(it.getType()) && it.getTopicCode() != null && !it.getTopicCode().isBlank()) {
-                        topics.add(it.getTopicCode());
+                    if ("GRAMMAR_ARTICLE".equals(it.getType())) {
+                        if (it.getTopicCode() != null && !it.getTopicCode().isBlank()) {
+                            topics.add(it.getTopicCode());
+                        } else if (firstMissingTopic == null) {
+                            firstMissingTopic = it;
+                        }
                     }
                 }
+                String grammarJumpTo = firstMissingTopic != null
+                        ? "/teacher/content-items/" + firstMissingTopic.getId() + "?focusRule=STR-10"
+                        : "/teacher/courses/" + courseId + "/content?section=GRAMMAR";
                 reqs.add(ReadinessReportDto.RequirementDto.builder()
                         .key("minTopics")
                         .label("Số chủ điểm ngữ pháp")
@@ -157,7 +177,7 @@ public class CourseReadinessService {
                         .actual(topics.size())
                         .met(topics.size() >= minTopics)
                         .severity("BLOCKER")
-                        .jumpTo("/teacher/courses/" + courseId + "/content?section=GRAMMAR")
+                        .jumpTo(grammarJumpTo)
                         .build());
 
             } else if ("DICTATION".equals(secCode)) {
@@ -177,7 +197,13 @@ public class CourseReadinessService {
                         .actual(audioCount)
                         .met(audioCount >= minSentences)
                         .severity("BLOCKER")
-                        .jumpTo(resolveSingleItemJumpTo(courseId, "DICTATION", items, "DICTATION_SET"))
+                        .jumpTo(ctx.resolveItemOrSectionJumpTo(
+                                "DICTATION",
+                                "DICTATION_SET",
+                                it -> ctx.countAudioQuestions(it.getId()),
+                                minSentences,
+                                audioCount < minSentences ? "STR-11" : null
+                        ))
                         .build());
             }
 
@@ -241,18 +267,6 @@ public class CourseReadinessService {
             }
             if (videos.size() == 1) {
                 return "/teacher/content-items/" + videos.get(0).getId();
-            }
-        }
-        return "/teacher/courses/" + courseId + "/content?section=" + secCode;
-    }
-
-    private String resolveSingleItemJumpTo(String courseId, String secCode, List<ContentItem> items, String itemType) {
-        if (items != null) {
-            List<ContentItem> matched = items.stream()
-                    .filter(it -> itemType.equals(it.getType()))
-                    .toList();
-            if (matched.size() == 1) {
-                return "/teacher/content-items/" + matched.get(0).getId();
             }
         }
         return "/teacher/courses/" + courseId + "/content?section=" + secCode;

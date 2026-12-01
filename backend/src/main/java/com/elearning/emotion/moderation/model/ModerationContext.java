@@ -181,6 +181,85 @@ public class ModerationContext {
         return null;
     }
 
+    /**
+     * Chọn bài học phù hợp nhất thuộc một section và type để điều hướng trực tiếp tới trang soạn bài:
+     * - Nếu có 1 bài khớp -> chọn bài đó.
+     * - Nếu có nhiều bài -> ưu tiên bài đang soạn dở có số lượng cao nhất nhưng vẫn dưới ngưỡng threshold.
+     */
+    public Optional<ContentItem> selectTargetItem(String sectionCode,
+                                                  String itemType,
+                                                  java.util.function.ToIntFunction<ContentItem> metricFn,
+                                                  int threshold) {
+        List<ContentItem> candidates = getSectionItems(sectionCode).stream()
+                .filter(it -> itemType != null && itemType.equals(it.getType()))
+                .toList();
+        if (candidates.isEmpty()) {
+            return Optional.empty();
+        }
+        if (candidates.size() == 1 || metricFn == null) {
+            return Optional.of(candidates.get(0));
+        }
+
+        ContentItem bestInProgress = null;
+        int bestInProgressCount = -1;
+        ContentItem firstIncomplete = null;
+
+        for (ContentItem item : candidates) {
+            int count = metricFn.applyAsInt(item);
+            if (count < threshold) {
+                if (firstIncomplete == null) {
+                    firstIncomplete = item;
+                }
+                if (count > bestInProgressCount) {
+                    bestInProgressCount = count;
+                    bestInProgress = item;
+                }
+            }
+        }
+        if (bestInProgress != null && bestInProgressCount > 0) {
+            return Optional.of(bestInProgress);
+        }
+        if (firstIncomplete != null) {
+            return Optional.of(firstIncomplete);
+        }
+        return Optional.of(candidates.get(0));
+    }
+
+    /** Trả về URL trỏ thẳng vào trang soạn bài học mục tiêu (kèm ?focusRule nếu có), fallback về tab section */
+    public String resolveItemOrSectionJumpTo(String sectionCode,
+                                             String itemType,
+                                             java.util.function.ToIntFunction<ContentItem> metricFn,
+                                             int threshold,
+                                             String focusRule) {
+        Optional<ContentItem> target = selectTargetItem(sectionCode, itemType, metricFn, threshold);
+        if (target.isPresent() && target.get().getId() != null) {
+            String suffix = (focusRule != null && !focusRule.isBlank()) ? ("?focusRule=" + focusRule) : "";
+            return "/teacher/content-items/" + target.get().getId() + suffix;
+        }
+        String courseId = course != null ? course.getId() : "";
+        return "/teacher/courses/" + courseId + "/content?section=" + sectionCode;
+    }
+
+    public int countActiveQuestions(String itemId) {
+        int active = 0;
+        for (Question q : getItemQuestions(itemId)) {
+            if (q.getStatus() == null || !"DISABLED".equalsIgnoreCase(q.getStatus())) {
+                active++;
+            }
+        }
+        return active;
+    }
+
+    public int countAudioQuestions(String itemId) {
+        int count = 0;
+        for (Question q : getItemQuestions(itemId)) {
+            if (q.getAudio() != null) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public static class ModerationContextBuilder {
         public ModerationContextBuilder contentGroups(List<ContentGroup> contentGroups) {
             return groups(contentGroups);

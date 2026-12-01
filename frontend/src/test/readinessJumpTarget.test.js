@@ -5,6 +5,7 @@ import {
   resolveSectionContinueTarget,
   resolveBlockerSectionCode,
   filterVisibleReadinessSections,
+  getUnmetReadinessCount,
 } from '../features/teacher/utils/rejectReasonParser.js'
 
 const sampleItems = [
@@ -190,6 +191,78 @@ test('filterVisibleReadinessSections hides unadded NOT_OPEN parts and updates wh
     []
   )
   assert.deepEqual(emptyTopic, [])
+})
+
+test('resolveReadinessJumpTarget and resolveSectionContinueTarget upgrade STR-07, STR-09, STR-11 section links directly to item editor', () => {
+  const richItems = [
+    ...sampleItems,
+    { id: 'item-vocab-1', title: 'Bộ từ vựng Part 1', sectionCode: 'VOCAB', type: 'VOCAB_SET' },
+    { id: 'item-practice-1', title: 'Luyện tập Part 1', sectionCode: 'PART1', type: 'PRACTICE_TEST' },
+    { id: 'item-dictation-1', title: 'Chính tả Unit 1', sectionCode: 'DICTATION', type: 'DICTATION_SET' },
+  ]
+
+  const vocabTarget = resolveReadinessJumpTarget(
+    '/teacher/courses/course-1/content?section=VOCAB',
+    {
+      ruleId: 'STR-09',
+      targetType: 'SECTION',
+      targetId: 'VOCAB',
+      message: 'Mục Từ vựng (VOCAB) chưa đủ số từ tối thiểu (49/50 từ không trùng lặp).',
+    },
+    'course-1',
+    richItems
+  )
+  assert.equal(vocabTarget.targetType, 'ITEM')
+  assert.equal(vocabTarget.jumpTo, '/teacher/content-items/item-vocab-1?focusRule=STR-09')
+
+  const part1PracticeTarget = resolveReadinessJumpTarget(
+    '/teacher/courses/course-1/content?section=PART1',
+    {
+      ruleId: 'STR-07',
+      targetType: 'SECTION',
+      targetId: 'PART1',
+      message: 'Mục PART1 chưa đủ số câu hỏi tối thiểu (5/6 câu hợp lệ).',
+    },
+    'course-1',
+    richItems
+  )
+  assert.equal(part1PracticeTarget.targetType, 'ITEM')
+  assert.equal(part1PracticeTarget.jumpTo, '/teacher/content-items/item-practice-1?focusRule=STR-07')
+
+  const dictationTarget = resolveReadinessJumpTarget(
+    '/teacher/courses/course-1/content?section=DICTATION',
+    {
+      ruleId: 'STR-11',
+      targetType: 'SECTION',
+      targetId: 'DICTATION',
+      message: 'Mục Chính tả chưa đủ số câu nghe chép tối thiểu (3/10 câu có file âm thanh).',
+    },
+    'course-1',
+    richItems
+  )
+  assert.equal(dictationTarget.targetType, 'ITEM')
+  assert.equal(dictationTarget.jumpTo, '/teacher/content-items/item-dictation-1?focusRule=STR-11')
+
+  const vocabContinue = resolveSectionContinueTarget(
+    {
+      code: 'VOCAB',
+      requirements: [
+        { key: 'minWords', label: 'Số từ vựng không trùng', met: false, jumpTo: '/teacher/courses/course-1/content?section=VOCAB' },
+      ],
+    },
+    [],
+    'course-1',
+    richItems
+  )
+  assert.equal(vocabContinue.targetType, 'ITEM')
+  assert.equal(vocabContinue.jumpTo, '/teacher/content-items/item-vocab-1?focusRule=STR-09')
+})
+
+test('getUnmetReadinessCount returns exact unmet blocker count for sidebar notification badge', () => {
+  assert.equal(getUnmetReadinessCount(null), 0)
+  assert.equal(getUnmetReadinessCount({ blockers: [{ ruleId: 'STR-07' }, { ruleId: 'STR-09' }, { ruleId: 'STR-12' }], blockerCount: 3 }), 3)
+  assert.equal(getUnmetReadinessCount({ blockers: [], blockerCount: 0 }), 0)
+  assert.equal(getUnmetReadinessCount({ blockerCount: 2 }), 2)
 })
 
 

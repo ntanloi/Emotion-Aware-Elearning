@@ -59,6 +59,13 @@ public class Str11_DictationSectionRule implements ModerationRule {
         }
 
         if (setMeetingAudio < minSets) {
+            String jumpTo = ctx.resolveItemOrSectionJumpTo(
+                    "DICTATION",
+                    "DICTATION_SET",
+                    it -> ctx.countAudioQuestions(it.getId()),
+                    minSentences,
+                    id()
+            );
             issues.add(RuleIssue.builder()
                     .ruleId(id())
                     .category(category())
@@ -68,11 +75,18 @@ public class Str11_DictationSectionRule implements ModerationRule {
                     .message(String.format("Mục Chính tả (DICTATION) cần có ít nhất %d bộ nghe chép chính tả.", minSets))
                     .suggestion("Tạo bộ đề chính tả hoặc tự sinh đề từ bộ từ vựng.")
                     .confidence(1.0f)
-                    .jumpTo("/teacher/courses/" + ctx.getCourse().getId() + "/content?section=DICTATION")
+                    .jumpTo(jumpTo)
                     .build());
         }
 
         if (totalAudioQuestions < minSentences) {
+            String jumpTo = ctx.resolveItemOrSectionJumpTo(
+                    "DICTATION",
+                    "DICTATION_SET",
+                    it -> ctx.countAudioQuestions(it.getId()),
+                    minSentences,
+                    id()
+            );
             issues.add(RuleIssue.builder()
                     .ruleId(id())
                     .category(category())
@@ -82,7 +96,7 @@ public class Str11_DictationSectionRule implements ModerationRule {
                     .message(String.format("Mục Chính tả chưa đủ số câu nghe chép tối thiểu (%d/%d câu có file âm thanh).", totalAudioQuestions, minSentences))
                     .suggestion(String.format("Bổ sung thêm ít nhất %d câu nghe có âm thanh vào mục chính tả.", minSentences - totalAudioQuestions))
                     .confidence(1.0f)
-                    .jumpTo("/teacher/courses/" + ctx.getCourse().getId() + "/content?section=DICTATION")
+                    .jumpTo(jumpTo)
                     .build());
         }
 
