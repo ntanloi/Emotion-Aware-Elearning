@@ -288,6 +288,13 @@
   margin-top: 10px;
 }
 
+.is-issue-highlighted {
+  outline: 2px solid #dc2626 !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.16) !important;
+  transition: box-shadow 0.25s ease, outline-color 0.25s ease;
+}
+
 /* Col 3: Right Action Panel */
 .admin-workspace-col-right {
   width: 430px;

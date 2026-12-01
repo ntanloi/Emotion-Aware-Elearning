@@ -6,6 +6,7 @@ import Modal from '@shared/components/ui/Modal.jsx'
 import { useToast, useConfirm } from '@admin/context/AdminUIContext.jsx'
 import { useRealtimeEvent } from '@shared/realtime/index.js'
 import { formatWaitingTime, getWaitUrgencyClass } from '@admin/utils/adminFormatters.js'
+import { resolveAdminIssueTarget } from '@admin/utils/adminIssueNavigation.js'
 import CourseReviewHeader from '@admin/components/course-review/CourseReviewHeader.jsx'
 import OutlinePanel from '@admin/components/course-review/OutlinePanel.jsx'
 import ContentViewer from '@admin/components/course-review/ContentViewer.jsx'
@@ -39,10 +40,11 @@ export default function AdminCourseReviewDetailPage() {
   const [decidingIssueId, setDecidingIssueId] = useState(null)
   const [loading, setLoading] = useState(true)
 
-  // Mục bài học đang được chọn
+  // Mục bài học đang được chọn & điểm neo đang highlight khi nhấn "Xem"
   const [selectedItem, setSelectedItem] = useState(null)
   const [itemDetail, setItemDetail] = useState(null)
   const [itemLoading, setItemLoading] = useState(false)
+  const [focusAnchor, setFocusAnchor] = useState(null)
 
   // Khóa học chờ duyệt tiếp theo trong hàng đợi FIFO
   const [nextPendingCourseId, setNextPendingCourseId] = useState(null)
@@ -110,6 +112,7 @@ export default function AdminCourseReviewDetailPage() {
     loadWorkspace()
     setSelectedItem(null)
     setItemDetail(null)
+    setFocusAnchor(null)
   }, [courseId])
 
   // Lắng nghe sự kiện phân tích AI hoàn tất để tự động nạp lại không cần F5
@@ -144,7 +147,10 @@ export default function AdminCourseReviewDetailPage() {
   }
 
   // Khi admin chọn một bài học ở cột trái -> gọi API tải chi tiết nội dung thật
-  const handleSelectItem = async (item) => {
+  const handleSelectItem = async (item, { keepAnchor = false } = {}) => {
+    if (!keepAnchor) {
+      setFocusAnchor(null)
+    }
     if (!item) {
       setSelectedItem(null)
       setItemDetail(null)
@@ -174,14 +180,15 @@ export default function AdminCourseReviewDetailPage() {
     }
   }, [data?.aiReport])
 
-  // Gom các bài học có lỗi / cảnh báo trong báo cáo
+  // Gom các bài học có lỗi / cảnh báo trong báo cáo (ánh xạ qua contentItemId nếu lỗi nằm ở câu hỏi/media/từ vựng)
   const issueMap = useMemo(() => {
     const map = {}
     if (moderationData?.issues && Array.isArray(moderationData.issues)) {
       for (const issue of moderationData.issues) {
-        if (issue.targetId) {
-          if (!map[issue.targetId] || issue.severity === 'ERROR') {
-            map[issue.targetId] = issue.severity
+        const key = issue.contentItemId || (issue.targetType === 'ITEM' ? issue.targetId : null) || issue.targetId
+        if (key) {
+          if (!map[key] || issue.severity === 'ERROR') {
+            map[key] = issue.severity
           }
         }
       }
@@ -189,18 +196,43 @@ export default function AdminCourseReviewDetailPage() {
     }
     if (!aiReport?.issues) return map
     for (const issue of aiReport.issues) {
-      if (issue.targetId) {
-        map[issue.targetId] = issue.level
+      const key = issue.contentItemId || issue.targetId
+      if (key) {
+        map[key] = issue.level
       }
     }
     return map
   }, [moderationData, aiReport])
 
-  // Nhảy tới bài học khi click vào một issue trong báo cáo kiểm tra
+  // Nhảy tới đúng vị trí khi click nút "Xem" trên từng cảnh báo
   const handleJumpToIssue = (issue) => {
-    const targetId = issue.targetId || issue.target_id
-    if (!targetId) return
-    handleSelectItem({ id: targetId, title: issue.targetTitle || issue.ruleCode || 'Bài học' })
+    const target = resolveAdminIssueTarget(issue, { courseId, previewData })
+
+    if (target.action === 'COURSE') {
+      setFocusAnchor({
+        type: 'COURSE',
+        id: target.anchorId || 'course-overview-banner',
+        ruleId: target.ruleId,
+        ts: Date.now(),
+      })
+      handleSelectItem(null, { keepAnchor: true })
+      return
+    }
+
+    if (target.action === 'ITEM' && target.itemSummary) {
+      setFocusAnchor({
+        type: target.anchorType || 'ITEM',
+        id: target.anchorId || target.contentItemId,
+        ruleId: target.ruleId,
+        ts: Date.now(),
+      })
+      handleSelectItem(target.itemSummary, { keepAnchor: true })
+      return
+    }
+
+    if (target.emptyMessage) {
+      toast.info(target.emptyMessage)
+    }
   }
 
   // Xử lý Phê duyệt
@@ -372,6 +404,7 @@ export default function AdminCourseReviewDetailPage() {
           selectedItem={selectedItem}
           itemDetail={itemDetail}
           itemLoading={itemLoading}
+          focusAnchor={focusAnchor}
         />
 
         {/* Cột 3 (Phải): Báo cáo AI & Quyết định */}

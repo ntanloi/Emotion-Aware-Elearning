@@ -3,9 +3,11 @@ package com.elearning.emotion.moderation;
 import com.elearning.emotion.dto.moderation.AdminModerationReportDto;
 import com.elearning.emotion.dto.moderation.ModerationDecisionDto;
 import com.elearning.emotion.dto.moderation.ModerationDecisionRequest;
+import com.elearning.emotion.dto.moderation.ModerationIssueDetailDto;
 import com.elearning.emotion.entity.*;
 import com.elearning.emotion.repository.*;
 import com.elearning.emotion.moderation.engine.ModerationContextBuilder;
+import com.elearning.emotion.moderation.model.ModerationContext;
 import com.elearning.emotion.service.AdminModerationService;
 import com.elearning.emotion.service.ModerationAnalysisService;
 import com.elearning.emotion.service.PolicyService;
@@ -178,5 +180,88 @@ class AdminModerationServiceTest {
         assertThrows(IllegalArgumentException.class, () ->
                 adminModerationService.updateIssueDecision(adminId, issueId, req)
         );
+    }
+
+    @Test
+    @DisplayName("getCourseModerationReport: Giải quyết chính xác contentItemId và anchor cho COURSE, QUESTION, MEDIA, VOCAB_WORD")
+    void testGetReport_ResolvesTargetPreviewLocations() {
+        String courseId = "course-1";
+        MediaAsset coverMedia = MediaAsset.builder().id("m-cover").url("https://cdn/cover.png").build();
+        Course course = Course.builder().id(courseId).title("TOEIC Test").coverMedia(coverMedia).build();
+        ModerationRun run = ModerationRun.builder()
+                .id("run-1")
+                .course(course)
+                .status("READY_FOR_REVIEW")
+                .submittedAt(LocalDateTime.now())
+                .build();
+
+        ContentItem practiceItem = ContentItem.builder()
+                .id("item-practice-1")
+                .course(course)
+                .sectionCode("PART1")
+                .type("PRACTICE_TEST")
+                .title("Luyện tập Part 1")
+                .build();
+        ContentItem vocabItem = ContentItem.builder()
+                .id("item-vocab-1")
+                .course(course)
+                .sectionCode("VOCAB")
+                .type("VOCAB_SET")
+                .title("Bộ từ vựng 1")
+                .build();
+
+        MediaAsset questionAudio = MediaAsset.builder().id("m-audio-q1").url("https://cdn/q1.mp3").build();
+        Question question = Question.builder()
+                .id("q-1")
+                .contentItem(practiceItem)
+                .audio(questionAudio)
+                .build();
+
+        VocabWord word = VocabWord.builder().id("word-1").word("invoice").build();
+        VocabSetItem vsi = VocabSetItem.builder().id("vsi-1").contentItem(vocabItem).word(word).build();
+
+        ModerationContext ctx = ModerationContext.builder()
+                .course(course)
+                .items(List.of(practiceItem, vocabItem))
+                .questions(List.of(question))
+                .passages(Collections.emptyList())
+                .vocabSetItems(List.of(vsi))
+                .vocabWords(List.of(word))
+                .vocabExamples(Collections.emptyList())
+                .build();
+
+        ModerationIssue courseIssue = ModerationIssue.builder()
+                .id("iss-course").run(run).ruleId("TXT-04").issueKey("k1")
+                .targetType("COURSE").targetId(courseId).severity("ERROR").message("Cam kết điểm số").build();
+        ModerationIssue mediaIssue = ModerationIssue.builder()
+                .id("iss-media").run(run).ruleId("MED-01").issueKey("k2")
+                .targetType("MEDIA").targetId("m-audio-q1").severity("ERROR").message("Audio lỗi").build();
+        ModerationIssue vocabIssue = ModerationIssue.builder()
+                .id("iss-vocab").run(run).ruleId("VOC-03").issueKey("k3")
+                .targetType("VOCAB_WORD").targetId("word-1").severity("WARNING").message("Nghĩa chưa chuẩn").build();
+
+        when(courseRepository.findById(courseId)).thenReturn(Optional.of(course));
+        when(moderationRunRepository.findFirstByCourseIdOrderBySubmittedAtDesc(courseId)).thenReturn(Optional.of(run));
+        when(moderationIssueRepository.findByRunId("run-1")).thenReturn(List.of(courseIssue, mediaIssue, vocabIssue));
+        when(moderationIssueDecisionRepository.findByCourseId(courseId)).thenReturn(Collections.emptyList());
+        when(moderationContextBuilder.buildContext(course)).thenReturn(ctx);
+
+        AdminModerationReportDto report = adminModerationService.getCourseModerationReport(courseId);
+        List<ModerationIssueDetailDto> resolved = report.getIssues();
+        assertEquals(3, resolved.size());
+
+        // COURSE issue -> no contentItemId, anchorType = COURSE
+        assertNull(resolved.get(0).getContentItemId());
+        assertEquals("COURSE", resolved.get(0).getAnchorType());
+
+        // MEDIA inside Question -> resolves to practiceItem + QUESTION anchor
+        assertEquals("item-practice-1", resolved.get(1).getContentItemId());
+        assertEquals("QUESTION", resolved.get(1).getAnchorType());
+        assertEquals("q-1", resolved.get(1).getAnchorId());
+
+        // VOCAB_WORD -> resolves to vocabItem + VOCAB_WORD anchor
+        assertEquals("item-vocab-1", resolved.get(2).getContentItemId());
+        assertEquals("VOCAB_WORD", resolved.get(2).getAnchorType());
+        assertEquals("word-1", resolved.get(2).getAnchorId());
     }
 }

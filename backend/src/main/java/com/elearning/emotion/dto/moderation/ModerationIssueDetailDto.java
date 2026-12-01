@@ -24,11 +24,26 @@ public class ModerationIssueDetailDto {
     private String evidence;
     private Float confidence;
     private String jumpTo;
+    private String contentItemId;
+    private String anchorType;
+    private String anchorId;
+    private String targetTitle;
 
     // Quyết định hiện tại của Admin nếu đã có
     private ModerationDecisionDto decision;
 
     public static ModerationIssueDetailDto from(ModerationIssue issue, ModerationDecisionDto decision, String jumpTo) {
+        return from(issue, decision, jumpTo, null, null, null, null);
+    }
+
+    public static ModerationIssueDetailDto from(
+            ModerationIssue issue,
+            ModerationDecisionDto decision,
+            String jumpTo,
+            String contentItemId,
+            String anchorType,
+            String anchorId,
+            String targetTitle) {
         return ModerationIssueDetailDto.builder()
                 .id(issue.getId())
                 .issueKey(issue.getIssueKey())
@@ -43,6 +58,10 @@ public class ModerationIssueDetailDto {
                 .evidence(issue.getEvidence())
                 .confidence(issue.getConfidence())
                 .jumpTo(jumpTo)
+                .contentItemId(contentItemId)
+                .anchorType(anchorType)
+                .anchorId(anchorId)
+                .targetTitle(targetTitle)
                 .decision(decision)
                 .build();
     }
