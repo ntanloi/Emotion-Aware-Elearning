@@ -492,11 +492,11 @@ export default function AiReportPanel({
                     )}
                   </div>
 
-                  {issue.targetId && (
+                  {(issue.targetId || issue.contentItemId) && (
                     <button
                       type="button"
                       onClick={() => onJumpToIssue(issue)}
-                      title="Xem vị trí nội dung"
+                      title={issue.targetTitle ? `Xem: ${issue.targetTitle}` : 'Xem vị trí nội dung'}
                       style={{
                         border: '1px solid var(--border)',
                         background: 'var(--bg)',

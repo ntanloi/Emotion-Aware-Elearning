@@ -45,6 +45,7 @@ public class AdminService {
     private final QuestionRepository questionRepository;
     private final PassageRepository passageRepository;
     private final QuestionService questionService;
+    private final VocabWordService vocabWordService;
     private final NotificationService notificationService;
     private final AuthInfoCache authInfoCache;
     private final ModerationAnalysisService moderationAnalysisService;
@@ -456,6 +457,9 @@ public class AdminService {
 
         List<Question> questions = questionRepository.findByContentItemIdWithMedia(contentItemId);
         List<QuestionDto> questionDtos = questionService.toTeacherDtos(questions);
+        List<VocabWordDto> vocabWordDtos = "VOCAB_SET".equals(item.getType())
+                ? vocabWordService.getWordsByContentItemId(contentItemId)
+                : List.of();
 
         String videoUrl = item.getVideoMedia() != null ? item.getVideoMedia().getUrl() : null;
         String groupTitle = item.getGroup() != null ? item.getGroup().getTitle() : null;
@@ -474,7 +478,8 @@ public class AdminService {
                 videoUrl,
                 item.getBodyHtml(),
                 passageDtos,
-                questionDtos
+                questionDtos,
+                vocabWordDtos
         );
     }
 

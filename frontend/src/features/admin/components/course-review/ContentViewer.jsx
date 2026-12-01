@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import {
   BookOpen,
   ChevronRight,
@@ -13,6 +13,7 @@ import {
   DollarSign,
   Layers,
   Sparkles,
+  Volume2,
 } from 'lucide-react'
 import RichTextViewer from '@shared/components/RichTextViewer.jsx'
 
@@ -21,13 +22,55 @@ export default function ContentViewer({
   selectedItem,
   itemDetail,
   itemLoading,
+  focusAnchor,
 }) {
+  useEffect(() => {
+    if (!focusAnchor) return
+    if (selectedItem !== null && (itemLoading || !itemDetail)) return
+
+    let elementId = null
+    if (selectedItem === null && focusAnchor.type === 'COURSE') {
+      elementId = focusAnchor.id || 'course-overview-banner'
+    } else if (focusAnchor.type === 'QUESTION' && focusAnchor.id) {
+      elementId = `question-${focusAnchor.id}`
+    } else if (focusAnchor.type === 'PASSAGE' && focusAnchor.id) {
+      elementId = `passage-${focusAnchor.id}`
+    } else if (focusAnchor.type === 'VOCAB_WORD' && focusAnchor.id) {
+      elementId = `vocab-${focusAnchor.id}`
+    } else if (focusAnchor.type === 'ITEM' && itemDetail?.videoUrl) {
+      elementId = 'item-video-box'
+    }
+
+    const timer = setTimeout(() => {
+      if (elementId) {
+        const el = document.getElementById(elementId)
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          return
+        }
+      }
+      const centerCol = document.querySelector('.admin-workspace-col-center')
+      if (centerCol) {
+        centerCol.scrollTo({ top: 0, behavior: 'smooth' })
+      }
+    }, 60)
+
+    return () => clearTimeout(timer)
+  }, [focusAnchor, selectedItem, itemDetail, itemLoading])
+
   if (selectedItem === null) {
+    const highlightBanner =
+      focusAnchor?.type === 'COURSE' && focusAnchor?.id === 'course-overview-banner'
+    const highlightDesc =
+      focusAnchor?.type === 'COURSE' && focusAnchor?.id === 'course-description-box'
+
     return (
       <main className="admin-workspace-col-center">
         <div>
           {/* Hero Banner Thông tin khóa học */}
           <div
+            id="course-overview-banner"
+            className={highlightBanner ? 'is-issue-highlighted' : ''}
             style={{
               display: 'flex',
               gap: 24,
@@ -143,6 +186,8 @@ export default function ContentViewer({
               Mô tả khóa học
             </h4>
             <div
+              id="course-description-box"
+              className={highlightDesc ? 'is-issue-highlighted' : ''}
               style={{
                 padding: 16,
                 background: '#ffffff',
@@ -226,7 +271,11 @@ export default function ContentViewer({
 
         {/* Video bài giảng */}
         {itemDetail.videoUrl && (
-          <div style={{ marginBottom: 24 }}>
+          <div
+            id="item-video-box"
+            className={focusAnchor?.type === 'ITEM' && String(focusAnchor?.id) === String(itemDetail.id) ? 'is-issue-highlighted' : ''}
+            style={{ marginBottom: 24, borderRadius: 12 }}
+          >
             <h4
               style={{
                 fontSize: 13.5,
@@ -306,6 +355,8 @@ export default function ContentViewer({
             {itemDetail.passages.map((p, idx) => (
               <div
                 key={p.id || idx}
+                id={`passage-${p.id}`}
+                className={focusAnchor?.type === 'PASSAGE' && String(focusAnchor?.id) === String(p.id) ? 'is-issue-highlighted' : ''}
                 style={{
                   padding: 16,
                   background: '#f0fdf4',
@@ -343,6 +394,117 @@ export default function ContentViewer({
           </div>
         )}
 
+        {/* Danh sách từ vựng (cho VOCAB_SET) */}
+        {itemDetail.vocabWords?.length > 0 && (
+          <div style={{ marginBottom: 24 }}>
+            <h4
+              style={{
+                fontSize: 13.5,
+                fontWeight: 700,
+                color: '#1e293b',
+                marginBottom: 12,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <Layers size={16} style={{ color: '#ea580c' }} />
+              Danh sách từ vựng ({itemDetail.vocabWords.length})
+            </h4>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {itemDetail.vocabWords.map((w, idx) => {
+                const isWordHighlighted =
+                  focusAnchor?.type === 'VOCAB_WORD' && String(focusAnchor?.id) === String(w.id)
+                return (
+                  <div
+                    key={w.id || idx}
+                    id={`vocab-${w.id}`}
+                    className={`preview-question-card ${isWordHighlighted ? 'is-issue-highlighted' : ''}`}
+                    style={{ padding: '14px 16px' }}
+                  >
+                    <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                      {w.imageUrl && (
+                        <img
+                          src={w.imageUrl}
+                          alt={w.word}
+                          style={{
+                            width: 68,
+                            height: 68,
+                            objectFit: 'cover',
+                            borderRadius: 8,
+                            border: '1px solid #e2e8f0',
+                            flexShrink: 0,
+                          }}
+                        />
+                      )}
+                      <div style={{ flex: 1, minWidth: 200 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 15.5, fontWeight: 700, color: '#0f172a' }}>
+                            {idx + 1}. {w.word}
+                          </span>
+                          {w.ipa && (
+                            <span style={{ fontSize: 13, color: '#64748b', fontFamily: 'monospace' }}>
+                              /{w.ipa.replace(/^\/|\/$/g, '')}/
+                            </span>
+                          )}
+                          {w.partOfSpeech && (
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 600,
+                                padding: '1px 7px',
+                                borderRadius: 999,
+                                background: '#ffedd5',
+                                color: '#c2410c',
+                              }}
+                            >
+                              {w.partOfSpeech}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 13.5, color: '#334155', marginTop: 4 }}>
+                          <strong>Nghĩa:</strong> {w.meaningVi || '—'}
+                        </div>
+
+                        {(w.audioUkUrl || w.audioUsUrl) && (
+                          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
+                            {w.audioUkUrl && (
+                              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#475569' }}>
+                                <Volume2 size={13} /> UK
+                                <audio src={w.audioUkUrl} controls style={{ height: 28, width: 170 }} />
+                              </label>
+                            )}
+                            {w.audioUsUrl && (
+                              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#475569' }}>
+                                <Volume2 size={13} /> US
+                                <audio src={w.audioUsUrl} controls style={{ height: 28, width: 170 }} />
+                              </label>
+                            )}
+                          </div>
+                        )}
+
+                        {w.examples?.length > 0 && (
+                          <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed #e2e8f0', fontSize: 12.5 }}>
+                            {w.examples.map((ex, eIdx) => (
+                              <div key={ex.id || eIdx} style={{ marginBottom: 4 }}>
+                                <div style={{ color: '#1e293b' }}>• {ex.sentenceEn}</div>
+                                {ex.sentenceVi && (
+                                  <div style={{ color: '#64748b', paddingLeft: 10 }}>{ex.sentenceVi}</div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Danh sách câu hỏi kèm đáp án đúng và giải thích */}
         {itemDetail.questions?.length > 0 ? (
           <div>
@@ -362,7 +524,15 @@ export default function ContentViewer({
             </h4>
 
             {itemDetail.questions.map((q, idx) => (
-              <div key={q.id || idx} className="preview-question-card" id={`question-${q.id}`}>
+              <div
+                key={q.id || idx}
+                className={`preview-question-card ${
+                  focusAnchor?.type === 'QUESTION' && String(focusAnchor?.id) === String(q.id)
+                    ? 'is-issue-highlighted'
+                    : ''
+                }`}
+                id={`question-${q.id}`}
+              >
                 <div className="preview-question-number">
                   <span>Câu {idx + 1}</span>
                   {q.tag && (
@@ -454,7 +624,7 @@ export default function ContentViewer({
               </div>
             ))}
           </div>
-        ) : (
+        ) : itemDetail.type !== 'VOCAB_SET' && itemDetail.type !== 'VIDEO_LECTURE' && itemDetail.type !== 'GRAMMAR_ARTICLE' ? (
           <div
             style={{
               padding: 24,
@@ -466,7 +636,19 @@ export default function ContentViewer({
           >
             Bài học này không có bộ câu hỏi trắc nghiệm.
           </div>
-        )}
+        ) : itemDetail.type === 'VOCAB_SET' && (!itemDetail.vocabWords || itemDetail.vocabWords.length === 0) ? (
+          <div
+            style={{
+              padding: 24,
+              textAlign: 'center',
+              color: '#94a3b8',
+              background: '#f8fafc',
+              borderRadius: 8,
+            }}
+          >
+            Bộ từ vựng này hiện chưa có từ nào.
+          </div>
+        ) : null}
       </div>
     </main>
   )
