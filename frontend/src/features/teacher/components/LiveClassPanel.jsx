@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import { useEventStream } from '@shared/hooks/useEventStream.js'
-import { seedDemoViewers } from '@teacher/api/live.js'
 import VideoEmotionTimelineModal from '@teacher/components/VideoEmotionTimelineModal.jsx'
 import {
   Radio,
@@ -8,7 +7,6 @@ import {
   AlertTriangle,
   PlayCircle,
   Clock,
-  Sparkles,
   RefreshCw,
   Eye,
   CheckCircle2,
@@ -26,8 +24,6 @@ const formatTime = (seconds) => {
 
 export default function LiveClassPanel() {
   const [selectedTimelineLesson, setSelectedTimelineLesson] = useState(null)
-  const [seeding, setSeeding] = useState(false)
-  const [seedNotice, setSeedNotice] = useState(null)
 
   const { snapshot, latestAlert, status, lastUpdatedAt, reconnect } = useEventStream({
     enabled: true,
@@ -38,21 +34,6 @@ export default function LiveClassPanel() {
 
   const lessons = snapshot?.lessons || []
   const totalViewers = lessons.reduce((acc, l) => acc + (l.viewers || 0), 0)
-
-  const handleSeedDemo = async () => {
-    setSeeding(true)
-    setSeedNotice(null)
-    try {
-      const res = await seedDemoViewers(5)
-      setSeedNotice(res.message || 'Đã tạo 5 học viên giả lập đang học.')
-      setTimeout(() => setSeedNotice(null), 5000)
-    } catch (err) {
-      setSeedNotice(err.response?.data?.message || 'Không thể tạo dữ liệu giả lập. Hãy kiểm tra cài đặt.')
-      setTimeout(() => setSeedNotice(null), 5000)
-    } finally {
-      setSeeding(false)
-    }
-  }
 
   const renderStatusBadge = () => {
     switch (status) {
@@ -193,35 +174,8 @@ export default function LiveClassPanel() {
             <RefreshCw size={14} />
             <span>Kết nối lại</span>
           </button>
-
-          <button
-            type="button"
-            className="btn primary sm flex-row"
-            onClick={handleSeedDemo}
-            disabled={seeding}
-            style={{ gap: 6 }}
-          >
-            <Sparkles size={14} />
-            <span>{seeding ? 'Đang tạo...' : 'Tạo học viên thử nghiệm (Demo)'}</span>
-          </button>
         </div>
       </div>
-
-      {/* Thông báo tạo Demo thành công/thất bại */}
-      {seedNotice && (
-        <div
-          style={{
-            background: '#f0fdf4',
-            border: '1px solid #bbf7d0',
-            color: '#15803d',
-            padding: '10px 16px',
-            borderRadius: 8,
-            fontSize: 13.5,
-          }}
-        >
-          {seedNotice}
-        </div>
-      )}
 
       {/* Banner thông báo Cảnh báo điểm nghẽn mới nhất nếu có */}
       {latestAlert && (
@@ -299,16 +253,6 @@ export default function LiveClassPanel() {
           <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-dim)', maxWidth: 520 }}>
             Khi học viên mở video bài giảng trong các khóa học của bạn, số liệu cảm xúc và phân bố mức độ tập trung sẽ tự động hiển thị trực tiếp tại đây mà không cần tải lại trang.
           </p>
-          <button
-            type="button"
-            className="btn secondary sm"
-            onClick={handleSeedDemo}
-            disabled={seeding}
-            style={{ marginTop: 8 }}
-          >
-            <Sparkles size={14} style={{ marginRight: 6 }} />
-            Tạo giả lập 5 học viên để trải nghiệm
-          </button>
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16 }}>

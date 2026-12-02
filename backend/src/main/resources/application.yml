@@ -111,7 +111,7 @@ app:
       min-consecutive-buckets: ${EMOTION_ALERT_MIN_BUCKETS:2}
       demo-seed-enabled: ${ALERT_DEMO_SEED_ENABLED:false}
     penalty:
-      shadow-mode: ${PENALTY_SHADOW_MODE:true} # GD 5: chay thu 1-2 thang, tinh toan va ghi log khong tru tien that
+      shadow-mode: ${PENALTY_SHADOW_MODE:false} # GĐ 5: false = thực thi trừ thật & áp dụng chế tài (bật true để chạy thử)
       min-students: ${PENALTY_MIN_STUDENTS:10}
       deadline-days: ${PENALTY_DEADLINE_DAYS:90}
       grace-days: ${PENALTY_GRACE_DAYS:7}

@@ -14,8 +14,8 @@ import java.util.List;
 @ConfigurationProperties(prefix = "app.emotion.penalty")
 @Data
 public class PenaltyProperties {
-    /** GĐ 5: Chế độ chạy thử (Shadow Mode) - tính toán & ghi log nhưng không trừ tiền / chưa khóa khóa học. */
-    private boolean shadowMode = true;
+    /** GĐ 5: Chế độ chạy thử (Shadow Mode) - mặc định tắt (false) để thực thi chế tài thật; bật true khi chạy thử nghiệm. */
+    private boolean shadowMode = false;
 
     /** Số lượng học viên khác nhau tối thiểu để mở ticket có hạn chót và dùng để đo lại sau sửa. */
     private int minStudents = 10;

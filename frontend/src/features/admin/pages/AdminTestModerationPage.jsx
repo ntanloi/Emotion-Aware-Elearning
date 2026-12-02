@@ -10,9 +10,8 @@ import {
   Shield,
   EyeOff,
   User,
-  Sparkles,
 } from 'lucide-react'
-import { listAdminTests, approveTest, rejectTest, hideTest, seedSampleTests } from '@admin/api/adminTests.js'
+import { listAdminTests, approveTest, rejectTest, hideTest } from '@admin/api/adminTests.js'
 import AdminTestDetailModal from '@admin/components/AdminTestDetailModal.jsx'
 import Skeleton from '@shared/components/ui/Skeleton.jsx'
 import EmptyState from '@shared/components/ui/EmptyState.jsx'
@@ -28,7 +27,6 @@ export default function AdminTestModerationPage() {
   const [searchTerm, setSearchTerm] = useState('')
   const [actionLoadingId, setActionLoadingId] = useState(null)
   const [message, setMessage] = useState('')
-  const [seeding, setSeeding] = useState(false)
 
   // Modal xem chi tiết
   const [detailModalOpen, setDetailModalOpen] = useState(false)
@@ -176,27 +174,6 @@ export default function AdminTestModerationPage() {
     }
   }
 
-  const handleSeedSamples = async () => {
-    const ok = await confirm({
-      title: 'Khởi tạo đề thi mẫu',
-      message: 'Hệ thống sẽ khởi tạo 5 bộ đề thi mẫu chuẩn ETS TOEIC cho thư viện. Tiếp tục?',
-      confirmLabel: 'Khởi tạo',
-      variant: 'primary',
-    })
-    if (!ok) return
-    setSeeding(true)
-    setMessage('')
-    try {
-      await seedSampleTests()
-      setMessage('Khởi tạo thành công 5 đề thi mẫu Hệ thống chuẩn ETS TOEIC!')
-      loadTests()
-    } catch (err) {
-      toast.error(err.response?.data?.message || err.response?.data?.error || 'Có lỗi xảy ra khi khởi tạo đề mẫu')
-    } finally {
-      setSeeding(false)
-    }
-  }
-
   const getStatusBadge = (status) => {
     switch (status) {
       case 'PUBLISHED':
@@ -231,29 +208,6 @@ export default function AdminTestModerationPage() {
             Xét duyệt các đề thi do giáo viên đóng góp, kiểm tra tính chuẩn xác của câu hỏi và xuất bản lên Thư viện đề thi TOEIC.
           </p>
         </div>
-        {(
-        <button
-          type="button"
-          disabled={seeding}
-          onClick={handleSeedSamples}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            background: 'var(--accent)',
-            color: '#ffffff',
-            border: 'none',
-            borderRadius: 'var(--radius-md)',
-            padding: '8px 14px',
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
-        >
-          <Sparkles size={15} />
-          <span>{seeding ? 'Đang khởi tạo...' : 'Khởi tạo 5 đề mẫu Hệ thống'}</span>
-        </button>
-        )}
       </div>
 
       {message && (
