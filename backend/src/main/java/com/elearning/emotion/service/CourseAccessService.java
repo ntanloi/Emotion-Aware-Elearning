@@ -37,12 +37,21 @@ public class CourseAccessService {
             throw new SecurityException("Không tìm thấy thông tin tài khoản");
         }
 
-        if (Role.ADMIN.name().equals(user.getRole())) {
-            return; // Quản trị viên được xem để kiểm duyệt
+        if (Role.ADMIN.name().equals(user.getRole()) || Role.MODERATOR.name().equals(user.getRole())) {
+            return; // Quản trị viên / Kiểm duyệt viên được xem để kiểm duyệt
         }
 
         if (course.getTeacher() != null && course.getTeacher().getId().equals(userId)) {
             return; // Chính giảng viên phụ trách khoá học được xem
+        }
+
+        // Phương án A: Khi khóa học bị tạm đình chỉ (SUSPENDED), vẫn giữ quyền xem/học cho học viên đã đăng ký hoặc đã thanh toán
+        if ("SUSPENDED".equals(course.getStatus())) {
+            boolean hasPaidOrder = orderRepository.existsByUserIdAndCourseIdAndStatus(userId, course.getId(), "PAID");
+            boolean hasEnrollment = enrollmentRepository.existsByUserIdAndCourseId(userId, course.getId());
+            if (hasPaidOrder || hasEnrollment) {
+                return;
+            }
         }
 
         throw new SecurityException("Khoá học này chưa được xuất bản hoặc bạn không có quyền truy cập");

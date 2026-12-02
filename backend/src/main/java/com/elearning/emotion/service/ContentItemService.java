@@ -11,6 +11,7 @@ import com.elearning.emotion.entity.VocabSetItem;
 import com.elearning.emotion.entity.VocabWord;
 import com.elearning.emotion.repository.ContentGroupRepository;
 import com.elearning.emotion.repository.ContentItemRepository;
+import com.elearning.emotion.repository.LessonAlertTicketRepository;
 import com.elearning.emotion.repository.MediaAssetRepository;
 import com.elearning.emotion.repository.VocabSetItemRepository;
 import com.elearning.emotion.repository.VocabWordRepository;
@@ -39,6 +40,9 @@ public class ContentItemService {
 
     @Autowired(required = false)
     private ContentRevisionService contentRevisionService;
+
+    @Autowired(required = false)
+    private LessonAlertTicketRepository lessonAlertTicketRepository;
 
     public ContentItem create(String teacherId, ContentItemCreateRequest req) {
         if (!VALID_TYPES.contains(req.type())) {
@@ -85,7 +89,7 @@ public class ContentItemService {
 
     /** Field null trong req = giu nguyen gia tri cu. groupId="" (chuoi rong) = go khoi Nhom hien tai. */
     public ContentItem update(String teacherId, String contentItemId, ContentItemUpdateRequest req) {
-        ContentItem item = getOwnedOrThrow(teacherId, contentItemId);
+        ContentItem item = getOwnedForUpdateOrThrow(teacherId, contentItemId);
         String oldTitle = item.getTitle();
         MediaAsset oldMedia = item.getVideoMedia();
         String oldMediaId = oldMedia != null ? oldMedia.getId() : null;
@@ -176,6 +180,34 @@ public class ContentItemService {
         }
         courseService.validateCanModifyCourseContent(item.getCourse());
         return item;
+    }
+
+    /**
+     * Phương án A: Khi khóa học đang SUSPENDED, vẫn cho phép giảng viên sửa ĐÚNG bài học đang có ticket
+     * để khắc phục sự cố, trong khi vẫn khóa mọi bài học/thao tác khác trên khóa học đó.
+     */
+    private ContentItem getOwnedForUpdateOrThrow(String teacherId, String contentItemId) {
+        ContentItem item = contentItemRepository.findById(contentItemId)
+                .orElseThrow(() -> new IllegalArgumentException("Khong tim thay noi dung"));
+        if (!item.getCourse().getTeacher().getId().equals(teacherId)) {
+            if (!courseService.isAdmin(teacherId)) {
+                throw new SecurityException("Ban khong co quyen chinh sua noi dung nay");
+            }
+        }
+        if ("SUSPENDED".equals(item.getCourse().getStatus()) && hasRemedialTicket(contentItemId)) {
+            return item;
+        }
+        courseService.validateCanModifyCourseContent(item.getCourse());
+        return item;
+    }
+
+    private boolean hasRemedialTicket(String contentItemId) {
+        if (lessonAlertTicketRepository == null) return false;
+        return lessonAlertTicketRepository
+                .findFirstByContentItemIdAndStatusInOrderByCreatedAtDesc(
+                        contentItemId,
+                        List.of("ASSIGNED", "REOPENED", "OVERDUE", "PENALIZED", "FIX_SUBMITTED"))
+                .isPresent();
     }
 
     public boolean isAdmin(String userId) {
