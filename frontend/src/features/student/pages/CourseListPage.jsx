@@ -3,6 +3,7 @@ import { useCourses } from '@shared/hooks/useCourses.js'
 import CourseCard from '@shared/components/CourseCard.jsx'
 import EmptyState from '@shared/components/ui/EmptyState.jsx'
 import Skeleton from '@shared/components/ui/Skeleton.jsx'
+import { sortCoursesWithQualityPriority } from '@shared/utils/lessonAlertTicketHelpers.js'
 import HomeBanner from '@student/components/home/HomeBanner.jsx'
 import HomeHighlights from '@student/components/home/HomeHighlights.jsx'
 import HomeMyCoursesSection from '@student/components/home/HomeMyCoursesSection.jsx'
@@ -48,16 +49,8 @@ export default function CourseListPage() {
       })
     }
 
-    // 3. Sắp xếp
-    if (sortBy === 'PRICE_ASC') {
-      list = [...list].sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0))
-    } else if (sortBy === 'PRICE_DESC') {
-      list = [...list].sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0))
-    } else if (sortBy === 'RATING') {
-      list = [...list].sort((a, b) => (Number(b.averageRating) || 0) - (Number(a.averageRating) || 0))
-    }
-
-    return list
+    // 3. Sắp xếp (ưu tiên mặc định hạ khóa học bị Mức 3 featuredSuppressed xuống cuối)
+    return sortCoursesWithQualityPriority(list, sortBy)
   }, [courses, searchTerm, selectedLevel, sortBy])
 
   const courseCount = (courses || []).length

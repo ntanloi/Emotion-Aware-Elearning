@@ -186,6 +186,12 @@ export default function EmotionPrivacyModal({ onClose, onDataDeleted }) {
               <strong>Chương trình học thưởng 10%:</strong> Dữ liệu tổng hợp lượt xem (độ phủ video và tỷ lệ tập trung) được lưu trữ độc lập để phục vụ xét hoàn thưởng và đối soát minh bạch, tự động xóa sau khi quyết toán 90 ngày.
             </div>
           </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <span style={{ color: 'var(--accent)', fontWeight: 700 }}>•</span>
+            <div>
+              <strong>Kiểm duyệt chất lượng ẩn danh:</strong> Khi có đoạn video gây bối rối cao ảnh hưởng nhiều học viên, kiểm duyệt viên chỉ xem được video bài giảng và tỷ lệ tổng hợp, không bao giờ thấy ID hay danh tính cá nhân của bạn; mọi lượt kiểm duyệt đều được ghi nhật ký kiểm toán.
+            </div>
+          </div>
         </div>
 
         {/* Số liệu thống kê dữ liệu hiện tại */}

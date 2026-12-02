@@ -1,6 +1,7 @@
 package com.elearning.emotion.service;
 
 import com.elearning.emotion.config.EmotionAlertProperties;
+import com.elearning.emotion.config.PenaltyProperties;
 import com.elearning.emotion.dto.LessonAlertDto;
 import com.elearning.emotion.entity.ContentItem;
 import com.elearning.emotion.entity.LessonAlert;
@@ -12,6 +13,7 @@ import com.elearning.emotion.repository.SessionBucketStatsRepository;
 import com.elearning.emotion.service.emotion.StudentEpisodeAnalyzer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -36,6 +38,12 @@ public class SegmentAlertService {
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
     private final StudentEpisodeAnalyzer studentEpisodeAnalyzer;
     private final PlatformTransactionManager txManager;
+
+    @Autowired(required = false)
+    private LessonAlertTicketService lessonAlertTicketService;
+
+    @Autowired(required = false)
+    private PenaltyProperties penaltyProperties;
 
     private final Set<String> dirtyContentItemIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Map<String, Integer> dirtyRetryCounts = new java.util.concurrent.ConcurrentHashMap<>();
@@ -307,8 +315,11 @@ public class SegmentAlertService {
                     item.getId(), displayStartSec, endSec
             );
 
-            // Kiểm tra xem đoạn này có giao thoa đáng kể (>= 60%) với alert đã đóng (RESOLVED hoặc DISMISSED) không
+            // Kiểm tra xem đoạn này có giao thoa đáng kể (>= 60%) với alert đã đóng hợp lệ (RESOLVED hoặc DISMISSED bởi không phải shortcut HIGH+CONFUSED) không
             boolean alreadyClosed = overlappingAll.stream().anyMatch(a -> {
+                if ("DISMISSED".equals(a.getStatus()) && isTicketEligibleAlert(a)) {
+                    return false; // Không cho phép bỏ qua tắt cảnh báo HIGH + CONFUSED >= 10 học viên
+                }
                 if (!"RESOLVED".equals(a.getStatus()) && !"DISMISSED".equals(a.getStatus())) {
                     return false;
                 }
@@ -406,7 +417,20 @@ public class SegmentAlertService {
             }
         }
 
+        if (lessonAlertTicketService != null) {
+            lessonAlertTicketService.syncTicketsForLesson(item);
+        }
+
         return createdCount;
+    }
+
+    private boolean isTicketEligibleAlert(LessonAlert alert) {
+        if (alert == null) return false;
+        int minTicketStudents = penaltyProperties != null ? penaltyProperties.getMinStudents() : 10;
+        int nStu = alert.getNStudents() != null ? alert.getNStudents() : 0;
+        return "HIGH".equalsIgnoreCase(alert.getSeverity())
+                && "CONFUSED".equalsIgnoreCase(alert.getDominantState())
+                && nStu >= minTicketStudents;
     }
 
     private String pickHighestSeverity(String s1, String s2) {
@@ -524,7 +548,12 @@ public class SegmentAlertService {
             }
         }
 
-        alert.setStatus(newStatus.trim().toUpperCase());
+        String normalizedStatus = newStatus.trim().toUpperCase();
+        if (("DISMISSED".equals(normalizedStatus) || "RESOLVED".equals(normalizedStatus)) && isTicketEligibleAlert(alert)) {
+            throw new IllegalStateException("Cảnh báo bối rối nghiêm trọng (>= 10 học viên) cần nộp bản sửa qua quy trình vé cảnh báo với kiểm duyệt viên.");
+        }
+
+        alert.setStatus(normalizedStatus);
         return LessonAlertDto.from(lessonAlertRepository.save(alert));
     }
 }

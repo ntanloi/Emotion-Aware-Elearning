@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import * as financeApi from '@admin/api/finance.js'
+import AdminQualityFundSection from '@admin/components/AdminQualityFundSection.jsx'
 import {
   ShieldCheck,
   CheckCircle2,
@@ -296,6 +297,8 @@ export default function AdminRewardsEscrowTab({ showToast }) {
           </div>
         )}
       </div>
+
+      <AdminQualityFundSection />
     </div>
   )
 }

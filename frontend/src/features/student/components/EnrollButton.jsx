@@ -21,11 +21,26 @@ export default function EnrollButton({ course, courseId, className = "btn" }) {
   const [showPaymentModal, setShowPaymentModal] = useState(false)
 
   const isFree = !course?.price || Number(course.price) <= 0
+  const enrollmentBlocked = Boolean(course?.enrollmentBlocked)
 
   if (isEnrolled) {
     return (
       <button className={className} onClick={() => navigate(`/courses/${targetId}/learn`)}>
         <Play size={16} fill="currentColor" /> Vào học ngay
+      </button>
+    )
+  }
+
+  if (enrollmentBlocked) {
+    return (
+      <button
+        type="button"
+        className={className}
+        disabled
+        style={{ opacity: 0.65, cursor: 'not-allowed' }}
+        title="Khóa học đang tạm giới hạn nhận học viên mới trong thời gian cải thiện chất lượng (học viên đã đăng ký không bị ảnh hưởng)"
+      >
+        Đang tạm ngưng nhận học viên mới
       </button>
     )
   }

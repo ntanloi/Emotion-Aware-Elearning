@@ -88,6 +88,27 @@ public class Course {
     @Builder.Default
     private Integer reviewCount = 0;
 
+    /** NORMAL | IMPROVING | RESTRICTED | SUSPENDED_PENALTY */
+    @Column(name = "quality_status", nullable = false, length = 30)
+    @Builder.Default
+    private String qualityStatus = "NORMAL";
+
+    /** FAST_RESPONDER | IMPROVING */
+    @Column(name = "quality_badge", length = 40)
+    private String qualityBadge;
+
+    @Column(name = "featured_suppressed", nullable = false)
+    @Builder.Default
+    private Boolean featuredSuppressed = false;
+
+    @Column(name = "enrollment_blocked", nullable = false)
+    @Builder.Default
+    private Boolean enrollmentBlocked = false;
+
+    @Column(name = "overdue_ticket_count", nullable = false)
+    @Builder.Default
+    private Integer overdueTicketCount = 0;
+
     @Column(name = "rating_1", nullable = false)
     @Builder.Default
     private Integer rating1 = 0;

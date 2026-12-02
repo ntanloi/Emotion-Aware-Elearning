@@ -41,6 +41,10 @@ public class WalletPurchaseService {
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khóa học"));
 
+        if (Boolean.TRUE.equals(course.getEnrollmentBlocked())) {
+            throw new IllegalStateException("Khóa học đang tạm khóa nhận học viên mới để cải thiện chất lượng bài giảng");
+        }
+
         if (course.getTeacher() != null && userId.equals(course.getTeacher().getId())) {
             throw new IllegalArgumentException("Giảng viên không thể mua khóa học của chính mình");
         }

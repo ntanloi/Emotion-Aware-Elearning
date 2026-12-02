@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 public interface SessionBucketStatsRepository extends JpaRepository<SessionBucketStats, SessionBucketStatsId> {
@@ -59,6 +60,32 @@ public interface SessionBucketStatsRepository extends JpaRepository<SessionBucke
         ORDER BY user_id, bucket_index
         """, nativeQuery = true)
     List<StudentBucketRow> findStudentBuckets(@Param("contentItemId") String contentItemId);
+
+    /**
+     * Lấy bucket theo từng học viên từ bản sửa mới (theo revision_id hoặc từ thời điểm fixSubmittedAt),
+     * loại trừ giảng viên sở hữu khóa học để đo lại công bằng trên học viên mới.
+     */
+    @Query(value = """
+        SELECT sbs.user_id AS userId, sbs.bucket_index AS bucketIndex,
+               SUM(sbs.n_total) AS total, SUM(sbs.n_confused) AS confused,
+               SUM(sbs.n_bored) AS bored, SUM(sbs.n_noface) AS noFace
+        FROM session_bucket_stats sbs
+        JOIN learning_sessions ls ON ls.id = sbs.learning_session_id
+        WHERE sbs.content_item_id = :contentItemId
+          AND (:teacherId IS NULL OR sbs.user_id <> :teacherId)
+          AND (
+                (:fixRevisionId IS NOT NULL AND ls.revision_id = :fixRevisionId)
+                OR ls.start_time >= :fixSubmittedAt
+          )
+        GROUP BY sbs.user_id, sbs.bucket_index
+        ORDER BY sbs.user_id, sbs.bucket_index
+        """, nativeQuery = true)
+    List<StudentBucketRow> findStudentBucketsAfterFix(
+            @Param("contentItemId") String contentItemId,
+            @Param("fixRevisionId") String fixRevisionId,
+            @Param("fixSubmittedAt") LocalDateTime fixSubmittedAt,
+            @Param("teacherId") String teacherId
+    );
 
     @Query(value = """
         SELECT bucket_index AS bucketIndex,

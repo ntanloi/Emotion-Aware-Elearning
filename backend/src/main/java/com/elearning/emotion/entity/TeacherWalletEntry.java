@@ -33,9 +33,12 @@ public class TeacherWalletEntry {
     @JoinColumn(name = "payout_request_id")
     private PayoutRequest payoutRequest;
 
-    /** SALE | REFUND (Lịch sử) | PAYOUT */
+    /** SALE | REWARD_RELEASE | REFUND | PAYOUT | PENALTY */
     @Column(nullable = false, length = 30)
     private String type;
+
+    @Column(name = "ticket_id", columnDefinition = "CHAR(36)")
+    private String ticketId;
 
     /** Số tiền: Dương cho SALE, Âm cho REFUND và PAYOUT */
     @Column(nullable = false, precision = 12, scale = 2)

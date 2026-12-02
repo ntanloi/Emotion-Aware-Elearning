@@ -33,6 +33,7 @@ public class LessonAlertDto {
     Integer rawStartSec;
     Double affectedPercent;
     String recommendation;
+    String ticketId;
 
     public static String buildRecommendation(String dominantState, int recurring, int sustained, double affectedPercent) {
         StringBuilder sb = new StringBuilder();
@@ -99,6 +100,7 @@ public class LessonAlertDto {
                 .rawStartSec(alert.getRawStartSec() != null ? alert.getRawStartSec() : s)
                 .affectedPercent(affectedPct)
                 .recommendation(recommendation)
+                .ticketId(alert.getTicketId())
                 .build();
     }
 }

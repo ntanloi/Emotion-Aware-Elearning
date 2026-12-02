@@ -426,13 +426,41 @@ export default function TeacherWalletRevenueView() {
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              background: (entry.type === 'SALE' || entry.type === 'REWARD_RELEASE') ? '#dcfce7' : (entry.type === 'REFUND' ? '#fee2e2' : '#e0e7ff'),
-                              color: (entry.type === 'SALE' || entry.type === 'REWARD_RELEASE') ? '#166534' : (entry.type === 'REFUND' ? '#991b1b' : '#3730a3')
+                              background:
+                                entry.type === 'PENALTY'
+                                  ? Number(entry.amount || 0) >= 0
+                                    ? '#dcfce7'
+                                    : '#fee2e2'
+                                  : entry.type === 'SALE' || entry.type === 'REWARD_RELEASE'
+                                  ? '#dcfce7'
+                                  : entry.type === 'REFUND'
+                                  ? '#fee2e2'
+                                  : '#e0e7ff',
+                              color:
+                                entry.type === 'PENALTY'
+                                  ? Number(entry.amount || 0) >= 0
+                                    ? '#166534'
+                                    : '#991b1b'
+                                  : entry.type === 'SALE' || entry.type === 'REWARD_RELEASE'
+                                  ? '#166534'
+                                  : entry.type === 'REFUND'
+                                  ? '#991b1b'
+                                  : '#3730a3',
                             }}>
                               {isPositive ? <ArrowDownRight size={16} /> : <ArrowUpRight size={16} />}
                             </div>
                             <span style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap' }}>
-                              {entry.type === 'SALE' ? 'Bán khóa học' : (entry.type === 'REWARD_RELEASE' ? 'Nhận tiền giữ hộ' : (entry.type === 'REFUND' ? 'Hoàn tiền học viên' : 'Rút tiền về TK'))}
+                              {entry.type === 'SALE'
+                                ? 'Bán khóa học'
+                                : entry.type === 'REWARD_RELEASE'
+                                ? 'Nhận tiền giữ hộ'
+                                : entry.type === 'REFUND'
+                                ? 'Hoàn tiền học viên'
+                                : entry.type === 'PENALTY'
+                                ? Number(entry.amount || 0) >= 0
+                                  ? 'Hoàn phạt kháng nghị'
+                                  : 'Khấu trừ chất lượng'
+                                : 'Rút tiền về TK'}
                             </span>
                           </div>
                         </td>
@@ -469,6 +497,9 @@ export default function TeacherWalletRevenueView() {
                           </div>
                           {entry.orderCode && (
                             <div className="text-dim text-xs">Mã: {entry.orderCode}</div>
+                          )}
+                          {entry.description && (
+                            <div className="text-dim text-xs" style={{ maxWidth: 280 }}>{entry.description}</div>
                           )}
                         </td>
 

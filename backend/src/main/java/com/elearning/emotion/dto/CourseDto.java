@@ -20,7 +20,11 @@ public record CourseDto(
         Double averageRating,
         Long reviewCount,
         String rejectReason,
-        LocalDateTime submittedAt
+        LocalDateTime submittedAt,
+        String qualityStatus,
+        String qualityBadge,
+        Boolean featuredSuppressed,
+        Boolean enrollmentBlocked
 ) {
     public static CourseDto from(Course c) {
         return fromPublic(c, null, 0L);
@@ -52,7 +56,11 @@ public record CourseDto(
                 (averageRating != null && averageRating > 0) ? averageRating : null,
                 reviewCount != null ? reviewCount : 0L,
                 null,
-                c.getSubmittedAt()
+                c.getSubmittedAt(),
+                c.getQualityStatus(),
+                c.getQualityBadge(),
+                Boolean.TRUE.equals(c.getFeaturedSuppressed()),
+                Boolean.TRUE.equals(c.getEnrollmentBlocked())
         );
     }
 
@@ -78,7 +86,11 @@ public record CourseDto(
                 (averageRating != null && averageRating > 0) ? averageRating : null,
                 reviewCount != null ? reviewCount : 0L,
                 c.getRejectReason(),
-                c.getSubmittedAt()
+                c.getSubmittedAt(),
+                c.getQualityStatus(),
+                c.getQualityBadge(),
+                Boolean.TRUE.equals(c.getFeaturedSuppressed()),
+                Boolean.TRUE.equals(c.getEnrollmentBlocked())
         );
     }
 }

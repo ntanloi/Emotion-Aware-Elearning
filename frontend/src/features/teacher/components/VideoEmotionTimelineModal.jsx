@@ -30,6 +30,8 @@ export default function VideoEmotionTimelineModal({
   contentItemId,
   lessonTitle,
   initialStartSec = null,
+  readOnly = false,
+  customLoader = null,
 }) {
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState(null)
@@ -42,11 +44,15 @@ export default function VideoEmotionTimelineModal({
   const segmentListRef = useRef(null)
 
   const loadTimelineData = (durationSecParam = null) => {
-    if (!contentItemId) return
+    if (!contentItemId && !customLoader) return
     setLoading(true)
     setError(null)
 
-    getVideoEmotionTimeline(contentItemId, durationSecParam)
+    const loader = customLoader
+      ? customLoader(durationSecParam)
+      : getVideoEmotionTimeline(contentItemId, durationSecParam)
+
+    loader
       .then((res) => {
         setData(res)
         if (res?.segments?.length > 0) {
@@ -70,10 +76,12 @@ export default function VideoEmotionTimelineModal({
   }
 
   useEffect(() => {
-    if (!isOpen || !contentItemId) return
+    if (!isOpen || (!contentItemId && !customLoader)) return
     setSelectedSegment(null)
     setIsEditingDuration(false)
     loadTimelineData()
+
+    if (readOnly || customLoader) return undefined
 
     // Tự động làm mới mỗi 10 giây khi modal đang mở để cập nhật dữ liệu mới nhất
     const interval = setInterval(() => {
@@ -86,11 +94,11 @@ export default function VideoEmotionTimelineModal({
 
     return () => clearInterval(interval)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, contentItemId])
+  }, [isOpen, contentItemId, readOnly])
 
   // Realtime: có mẫu cảm xúc mới của chính bài giảng này -> làm mới ngầm biểu đồ ngay (không chờ chu kỳ 10 giây)
   useRealtimeEvent('emotion-stats', (payload) => {
-    if (!isOpen || !contentItemId) return
+    if (!isOpen || !contentItemId || readOnly || customLoader) return
     const ids = payload?.contentItemIds ?? payload?.data?.contentItemIds
     if (Array.isArray(ids) && !ids.includes(contentItemId)) return
     getVideoEmotionTimeline(contentItemId)
@@ -226,61 +234,79 @@ export default function VideoEmotionTimelineModal({
             </div>
           </div>
 
-          <div className="vet-modal-duration-wrap">
-            {/* Nút điều chỉnh thời lượng video */}
-            {!isEditingDuration ? (
-              <button
-                type="button"
-                className="btn sm secondary"
-                onClick={() => {
-                  setCustomMinutesInput(totalVideoDurationSec > 0 ? (totalVideoDurationSec / 60).toFixed(1) : '23')
-                  setIsEditingDuration(true)
-                }}
-                style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
-                title="Thay đổi thời lượng video nếu video link ngoài hiển thị chưa đúng"
-              >
-                <Sliders size={12} />
-                <span>Thời lượng video</span>
-              </button>
-            ) : (
-              <form onSubmit={handleSaveCustomDuration} className="vet-modal-duration-form">
-                <input
-                  type="number"
-                  step="0.5"
-                  min="1"
-                  max="180"
-                  value={customMinutesInput}
-                  onChange={(e) => setCustomMinutesInput(e.target.value)}
-                  placeholder="Phút (VD: 23)"
-                  style={{
-                    width: 90,
-                    padding: '4px 8px',
-                    fontSize: 12,
-                    borderRadius: 6,
-                    border: '1px solid var(--accent)',
-                  }}
-                  autoFocus
-                />
-                <button
-                  type="submit"
-                  disabled={savingDuration}
-                  className="btn sm primary"
-                  style={{ padding: '4px 8px', fontSize: 12 }}
-                >
-                  <Check size={12} /> {savingDuration ? 'Lưu...' : 'Lưu'}
-                </button>
+          {!readOnly ? (
+            <div className="vet-modal-duration-wrap">
+              {/* Nút điều chỉnh thời lượng video */}
+              {!isEditingDuration ? (
                 <button
                   type="button"
-                  onClick={() => setIsEditingDuration(false)}
                   className="btn sm secondary"
-                  aria-label="Hủy chỉnh sửa thời lượng"
-                  style={{ padding: '4px 6px' }}
+                  onClick={() => {
+                    setCustomMinutesInput(totalVideoDurationSec > 0 ? (totalVideoDurationSec / 60).toFixed(1) : '23')
+                    setIsEditingDuration(true)
+                  }}
+                  style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
+                  title="Thay đổi thời lượng video nếu video link ngoài hiển thị chưa đúng"
                 >
-                  <X size={12} />
+                  <Sliders size={12} />
+                  <span>Thời lượng video</span>
                 </button>
-              </form>
-            )}
-          </div>
+              ) : (
+                <form onSubmit={handleSaveCustomDuration} className="vet-modal-duration-form">
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="1"
+                    max="180"
+                    value={customMinutesInput}
+                    onChange={(e) => setCustomMinutesInput(e.target.value)}
+                    placeholder="Phút (VD: 23)"
+                    style={{
+                      width: 90,
+                      padding: '4px 8px',
+                      fontSize: 12,
+                      borderRadius: 6,
+                      border: '1px solid var(--accent)',
+                    }}
+                    autoFocus
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingDuration}
+                    className="btn sm primary"
+                    style={{ padding: '4px 8px', fontSize: 12 }}
+                  >
+                    <Check size={12} /> {savingDuration ? 'Lưu...' : 'Lưu'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingDuration(false)}
+                    className="btn sm secondary"
+                    aria-label="Hủy chỉnh sửa thời lượng"
+                    style={{ padding: '4px 6px' }}
+                  >
+                    <X size={12} />
+                  </button>
+                </form>
+              )}
+            </div>
+          ) : (
+            <div
+              className="badge"
+              style={{
+                background: '#eef2ff',
+                color: '#3730a3',
+                fontSize: 11,
+                fontWeight: 600,
+                padding: '4px 10px',
+                borderRadius: 999,
+                whiteSpace: 'nowrap',
+              }}
+              title="Kiểm duyệt viên chỉ xem số liệu tổng hợp và video bài giảng, không truy cập danh tính học viên"
+            >
+              Chế độ chỉ xem • Ẩn danh học viên
+            </div>
+          )}
 
           <button onClick={onClose} className="modal-close vet-modal-close" aria-label="Đóng">
             <X size={18} />

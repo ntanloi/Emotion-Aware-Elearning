@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { BookOpen, Star, User } from 'lucide-react'
 import { resolveMediaUrl } from '@config/media.js'
+import { getCourseQualityBadgeMeta } from '@shared/utils/lessonAlertTicketHelpers.js'
 
 function formatVnd(value) {
   if (value == null) return null
@@ -50,11 +51,45 @@ export default function CourseCard({ course }) {
         
         <div className="course-card-body">
           <div className="flex-between" style={{ marginBottom: 8 }}>
-            {course.level && (
-              <span className="badge" style={{ background: 'var(--info-soft)', color: 'var(--info)', fontSize: '12px', padding: '2px 8px' }}>
-                {course.level}
-              </span>
-            )}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {course.level && (
+                <span className="badge" style={{ background: 'var(--info-soft)', color: 'var(--info)', fontSize: '12px', padding: '2px 8px' }}>
+                  {course.level}
+                </span>
+              )}
+              {(() => {
+                const qBadge = getCourseQualityBadgeMeta(course.qualityBadge)
+                if (!qBadge) return null
+                return (
+                  <span
+                    className="badge"
+                    style={{
+                      background: qBadge.tone === 'success' ? '#dcfce7' : '#fef3c7',
+                      color: qBadge.tone === 'success' ? '#166534' : '#92400e',
+                      fontSize: '11px',
+                      padding: '2px 7px',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {qBadge.label}
+                  </span>
+                )
+              })()}
+              {course.enrollmentBlocked && (
+                <span
+                  className="badge"
+                  style={{
+                    background: '#fee2e2',
+                    color: '#991b1b',
+                    fontSize: '11px',
+                    padding: '2px 7px',
+                    fontWeight: 600,
+                  }}
+                >
+                  Ngưng nhận HV mới
+                </span>
+              )}
+            </div>
             {course.averageRating != null && course.averageRating > 0 ? (
               <span className="text-dim text-sm flex-row" style={{ gap: 4, alignItems: 'center' }}>
                 <Star size={13} fill="var(--warn)" color="var(--warn)" />

@@ -2,10 +2,16 @@ package com.elearning.emotion.controller;
 
 import com.elearning.emotion.config.EmotionAlertProperties;
 import com.elearning.emotion.dto.LessonAlertDto;
+import com.elearning.emotion.dto.moderation.AppealLessonTicketRequest;
+import com.elearning.emotion.dto.moderation.LessonAlertTicketDto;
+import com.elearning.emotion.dto.moderation.SubmitLessonFixRequest;
 import com.elearning.emotion.repository.LessonAlertRepository;
 import com.elearning.emotion.service.EmotionAlertDemoService;
+import com.elearning.emotion.service.LessonAlertRemeasureService;
+import com.elearning.emotion.service.LessonAlertTicketService;
 import com.elearning.emotion.service.SegmentAlertService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,6 +31,9 @@ public class TeacherAlertController {
     private final LessonAlertRepository lessonAlertRepository;
     private final EmotionAlertDemoService demoService;
     private final EmotionAlertProperties alertProperties;
+
+    @Autowired(required = false)
+    private LessonAlertTicketService ticketService;
 
     @GetMapping
     public ResponseEntity<List<LessonAlertDto>> getMyAlerts(
@@ -74,5 +83,42 @@ public class TeacherAlertController {
                     .body(Map.of("success", false, "error", "Chức năng sinh dữ liệu demo đã bị tắt trên môi trường này."));
         }
         return ResponseEntity.ok(demoService.seedDemoData(teacherId, contentItemId, studentCount));
+    }
+
+    @GetMapping("/tickets")
+    public ResponseEntity<List<LessonAlertTicketDto>> getMyTickets(@AuthenticationPrincipal String teacherId) {
+        return ResponseEntity.ok(ticketService != null ? ticketService.listForTeacher(teacherId) : List.of());
+    }
+
+    @GetMapping("/penalty-terms")
+    public ResponseEntity<Map<String, Object>> getPenaltyTermsStatus(@AuthenticationPrincipal String teacherId) {
+        return ResponseEntity.ok(ticketService != null ? ticketService.getTeacherConsentStatus(teacherId) : Map.of("accepted", true));
+    }
+
+    @PostMapping("/penalty-terms/accept")
+    public ResponseEntity<Map<String, Object>> acceptPenaltyTerms(@AuthenticationPrincipal String teacherId) {
+        return ResponseEntity.ok(ticketService.acceptPenaltyTerms(teacherId));
+    }
+
+    @PostMapping("/tickets/{ticketId}/submit-fix")
+    public ResponseEntity<LessonAlertTicketDto> submitTicketFix(
+            @AuthenticationPrincipal String teacherId,
+            @PathVariable String ticketId,
+            @RequestBody SubmitLessonFixRequest req) {
+        return ResponseEntity.ok(ticketService.submitFix(teacherId, ticketId, req));
+    }
+
+    @PostMapping("/tickets/{ticketId}/appeal")
+    public ResponseEntity<LessonAlertTicketDto> appealTicket(
+            @AuthenticationPrincipal String teacherId,
+            @PathVariable String ticketId,
+            @RequestBody AppealLessonTicketRequest req) {
+        return ResponseEntity.ok(ticketService.submitAppeal(teacherId, ticketId, req != null ? req.reason() : null));
+    }
+
+    @PostMapping("/tickets/{ticketId}/remeasure")
+    public ResponseEntity<LessonAlertRemeasureService.RemeasureOutcome> remeasureTicket(
+            @PathVariable String ticketId) {
+        return ResponseEntity.ok(ticketService.triggerRemeasure(ticketId));
     }
 }

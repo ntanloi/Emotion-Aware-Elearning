@@ -4,7 +4,9 @@ import com.elearning.emotion.dto.OrderDto;
 import com.elearning.emotion.dto.PaymentTransactionDto;
 import com.elearning.emotion.dto.PayoutRequestDto;
 import com.elearning.emotion.service.OrderService;
+import com.elearning.emotion.service.TeacherPenaltyService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -23,10 +25,18 @@ public class AdminFinanceController {
 
     private final OrderService orderService;
 
+    @Autowired(required = false)
+    private TeacherPenaltyService teacherPenaltyService;
+
     // 0. Tổng quan Thống kê Tài chính
     @GetMapping("/summary")
     public ResponseEntity<Map<String, Object>> getSummary() {
         return ResponseEntity.ok(orderService.getAdminFinanceSummary());
+    }
+
+    @GetMapping("/quality-fund")
+    public ResponseEntity<Map<String, Object>> getQualityFundSummary() {
+        return ResponseEntity.ok(teacherPenaltyService != null ? teacherPenaltyService.getQualityFundSummary() : Map.of());
     }
 
     // 1. Quản lý Đơn hàng

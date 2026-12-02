@@ -53,6 +53,9 @@ public class AdminService {
     private final ModerationContextBuilder moderationContextBuilder;
     private final PasswordEncoder passwordEncoder;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LessonAlertTicketRepository lessonAlertTicketRepository;
+
     private static final Map<String, String> FIXED_SECTION_NAMES = Map.of(
             "VOCAB", "Từ vựng",
             "GRAMMAR", "Ngữ pháp",
@@ -530,6 +533,10 @@ public class AdminService {
         // P3-1: Bổ sung chỉ số việc cần xử lý
         long pendingReports = reviewReportRepository.countByStatus("PENDING");
         stats.put("pendingReviewReports", pendingReports);
+        long pendingLessonAlerts = lessonAlertTicketRepository != null
+                ? lessonAlertTicketRepository.countByStatusIn(List.of("PENDING_REVIEW", "FIX_SUBMITTED", "APPEALED"))
+                : 0L;
+        stats.put("pendingLessonAlerts", pendingLessonAlerts);
 
         long modifiedCoursesCount = courseRepository.countModifiedCoursesAfterPublish();
         stats.put("modifiedCourses", modifiedCoursesCount);

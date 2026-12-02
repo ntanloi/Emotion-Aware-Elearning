@@ -36,6 +36,9 @@ public interface RewardEscrowRepository extends JpaRepository<RewardEscrow, Stri
     @Query("select coalesce(sum(e.amount), 0) from RewardEscrow e where e.teacherId = :t and e.status = 'HOLDING'")
     BigDecimal sumHoldingByTeacher(@Param("t") String teacherId);
 
+    @Query("select coalesce(sum(e.amount), 0) from RewardEscrow e where e.courseId = :courseId and e.status = 'HOLDING'")
+    BigDecimal sumHoldingByCourseId(@Param("courseId") String courseId);
+
     @Query(value = "select count(*) from reward_escrow_videos v join content_items c on c.id = v.content_item_id "
             + "where v.escrow_id = :escrowId", nativeQuery = true)
     int countExistingVideos(@Param("escrowId") String escrowId);

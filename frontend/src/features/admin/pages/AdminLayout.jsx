@@ -34,6 +34,7 @@ const NAV_GROUPS = [
     roles: ['MODERATOR'],
     items: [
       { to: '/admin/courses', alsoActive: '/admin/moderation', icon: BookOpen, label: 'Khóa học', badge: 'courses', badgeColor: 'var(--c-danger, #ef4444)' },
+      { to: '/admin/lesson-alerts', icon: ShieldAlert, label: 'Điểm nghẽn cảm xúc' },
       { to: '/admin/tests', icon: FileCheck, label: 'Duyệt đề thi' },
       { to: '/admin/reviews', icon: MessageSquare, label: 'Đánh giá & báo cáo', badge: 'reports', badgeColor: 'var(--c-warning, #f59e0b)' },
       { to: '/admin/teachers', icon: UserCheck, label: 'Duyệt giảng viên', badge: 'teachers', badgeColor: 'var(--c-warning, #f59e0b)' },

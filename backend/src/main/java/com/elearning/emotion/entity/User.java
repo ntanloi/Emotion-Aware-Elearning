@@ -70,6 +70,13 @@ public class User {
     @Column(name = "camera_consent_at")
     private LocalDateTime cameraConsentAt;
 
+    /** Phiên bản điều khoản chất lượng & chế tài giảng viên đã đồng ý */
+    @Column(name = "penalty_terms_version", length = 20)
+    private String penaltyTermsVersion;
+
+    @Column(name = "penalty_terms_accepted_at")
+    private LocalDateTime penaltyTermsAcceptedAt;
+
     @Column(name = "email_verified", nullable = false)
     @Builder.Default
     private Boolean emailVerified = true;
