@@ -76,9 +76,13 @@ public class ContentItemController {
     }
 
     @GetMapping("/api/courses/{courseId}/preview-lessons")
-    public List<ContentItemDto> getPreviewLessons(@PathVariable String courseId) {
+    public List<ContentItemDto> getPreviewLessons(@PathVariable String courseId,
+                                                  @AuthenticationPrincipal String userId) {
         var course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Khong tim thay khoa hoc"));
+        if ("SUSPENDED".equals(course.getStatus())) {
+            courseAccessService.validateCanView(userId, course);
+        }
         return contentItemRepository.findPreviewItemsByCourseId(courseId).stream()
                 .filter(ContentItem::isVideoLecture)
                 .map(ContentItemDto::from)
@@ -89,7 +93,11 @@ public class ContentItemController {
     public ContentItemDto get(@PathVariable String id, @AuthenticationPrincipal String userId) {
         ContentItem item = contentItemRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Khong tim thay noi dung"));
-        if (!Boolean.TRUE.equals(item.getIsPreview())) {
+        if (Boolean.TRUE.equals(item.getIsPreview())) {
+            if ("SUSPENDED".equals(item.getCourse().getStatus())) {
+                courseAccessService.validateCanView(userId, item.getCourse());
+            }
+        } else {
             courseAccessService.validateCanLearn(userId, item.getCourse());
         }
         return ContentItemDto.from(item);

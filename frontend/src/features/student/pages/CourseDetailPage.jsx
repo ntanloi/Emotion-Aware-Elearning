@@ -228,7 +228,24 @@ export default function CourseDetailPage() {
                 )}
               </div>
 
-              {course.enrollmentBlocked && (
+              {course.status === 'SUSPENDED' && (
+                <div
+                  style={{
+                    marginBottom: 12,
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: '#fffbeb',
+                    border: '1px solid #fde68a',
+                    color: '#92400e',
+                    fontSize: 12.5,
+                    lineHeight: 1.45,
+                  }}
+                >
+                  Khóa học đang tạm đình chỉ hiển thị công khai để giảng viên khắc phục chất lượng. Học viên đã đăng ký vẫn vào học bình thường.
+                </div>
+              )}
+
+              {course.enrollmentBlocked && course.status !== 'SUSPENDED' && (
                 <div
                   style={{
                     marginBottom: 12,

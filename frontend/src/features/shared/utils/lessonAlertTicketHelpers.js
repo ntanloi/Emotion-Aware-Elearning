@@ -100,3 +100,11 @@ export function sortCoursesWithQualityPriority(courses, sortKey = 'DEFAULT') {
     return 0
   })
 }
+
+export function getEnrollActionState({ isEnrolled, course }) {
+  if (isEnrolled) return 'LEARN'
+  if (course?.status === 'SUSPENDED') return 'SUSPENDED_BLOCKED'
+  if (course?.enrollmentBlocked) return 'ENROLLMENT_BLOCKED'
+  const isFree = !course?.price || Number(course.price) <= 0
+  return isFree ? 'ENROLL_FREE' : 'PAY_AND_ENROLL'
+}

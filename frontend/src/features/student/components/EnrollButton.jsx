@@ -4,6 +4,7 @@ import { Play, Sparkles, CreditCard } from 'lucide-react'
 import { useIsEnrolled, useEnroll } from '@student/hooks/useEnroll.js'
 import { useAuthStore } from '@auth/store/authStore.js'
 import WalletCheckoutModal from '@student/components/WalletCheckoutModal.jsx'
+import { getEnrollActionState } from '@shared/utils/lessonAlertTicketHelpers.js'
 
 /**
  * EnrollButton — Xử lý logic đăng ký khóa học:
@@ -21,9 +22,9 @@ export default function EnrollButton({ course, courseId, className = "btn" }) {
   const [showPaymentModal, setShowPaymentModal] = useState(false)
 
   const isFree = !course?.price || Number(course.price) <= 0
-  const enrollmentBlocked = Boolean(course?.enrollmentBlocked)
+  const actionState = getEnrollActionState({ isEnrolled, course })
 
-  if (isEnrolled) {
+  if (actionState === 'LEARN') {
     return (
       <button className={className} onClick={() => navigate(`/courses/${targetId}/learn`)}>
         <Play size={16} fill="currentColor" /> Vào học ngay
@@ -31,7 +32,21 @@ export default function EnrollButton({ course, courseId, className = "btn" }) {
     )
   }
 
-  if (enrollmentBlocked) {
+  if (actionState === 'SUSPENDED_BLOCKED') {
+    return (
+      <button
+        type="button"
+        className={className}
+        disabled
+        style={{ opacity: 0.65, cursor: 'not-allowed' }}
+        title="Khóa học đang tạm đình chỉ, không tiếp nhận đăng ký mới (học viên đã đăng ký vẫn học bình thường)"
+      >
+        Khóa học đang tạm đình chỉ
+      </button>
+    )
+  }
+
+  if (actionState === 'ENROLLMENT_BLOCKED') {
     return (
       <button
         type="button"

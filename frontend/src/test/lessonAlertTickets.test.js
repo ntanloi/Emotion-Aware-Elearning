@@ -9,6 +9,7 @@ import {
   formatDeadlineCountdown,
   isAlertTicketEligible,
   sortCoursesWithQualityPriority,
+  getEnrollActionState,
 } from '../features/shared/utils/lessonAlertTicketHelpers.js'
 
 test('TICKET_STATUS_META maps all lifecycle statuses', () => {
@@ -79,4 +80,12 @@ test('sortCoursesWithQualityPriority suppresses featuredSuppressed in DEFAULT so
 
   const ratingDesc = sortCoursesWithQualityPriority(courses, 'RATING')
   assert.deepEqual(ratingDesc.map((c) => c.id), ['c1', 'c3', 'c2'])
+})
+
+test('getEnrollActionState preserves learning for enrolled users on SUSPENDED courses while blocking new learners', () => {
+  assert.equal(getEnrollActionState({ isEnrolled: true, course: { status: 'SUSPENDED', price: 500000 } }), 'LEARN')
+  assert.equal(getEnrollActionState({ isEnrolled: false, course: { status: 'SUSPENDED', price: 500000 } }), 'SUSPENDED_BLOCKED')
+  assert.equal(getEnrollActionState({ isEnrolled: false, course: { status: 'PUBLISHED', enrollmentBlocked: true, price: 500000 } }), 'ENROLLMENT_BLOCKED')
+  assert.equal(getEnrollActionState({ isEnrolled: false, course: { status: 'PUBLISHED', enrollmentBlocked: false, price: 0 } }), 'ENROLL_FREE')
+  assert.equal(getEnrollActionState({ isEnrolled: false, course: { status: 'PUBLISHED', enrollmentBlocked: false, price: 500000 } }), 'PAY_AND_ENROLL')
 })

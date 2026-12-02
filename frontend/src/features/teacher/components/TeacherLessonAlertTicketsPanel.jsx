@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   getTeacherLessonTickets,
   getTeacherPenaltyTerms,
@@ -406,6 +407,15 @@ export default function TeacherLessonAlertTicketsPanel({ onOpenTimeline, onTicke
                       >
                         <Eye size={13} /> Xem đoạn video
                       </button>
+                    )}
+                    {(canSubmitFix || tk.status === 'FIX_SUBMITTED') && tk.contentItemId && (
+                      <Link
+                        to={`/teacher/content-items/${tk.contentItemId}`}
+                        className="btn sm secondary"
+                        title="Mở trực tiếp trình soạn thảo bài học này để chỉnh sửa (hỗ trợ cả khi khóa bị tạm đình chỉ)"
+                      >
+                        Sửa bài trực tiếp
+                      </Link>
                     )}
                     {canSubmitFix && (
                       <button
