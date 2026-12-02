@@ -20,6 +20,7 @@ import {
   Lightbulb,
   PlayCircle,
 } from 'lucide-react'
+import { useAuthStore } from '@auth/store/authStore.js'
 import { useFlashcards } from '@student/hooks/useFlashcards.js'
 import * as flashcardsApi from '@student/api/flashcards.js'
 import * as coursesApi from '@shared/api/courses.js'
@@ -319,6 +320,7 @@ export default function FlashcardReviewPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const setIdParam = searchParams.get('setId')
 
+  const userId = useAuthStore((s) => s.user?.id)
   const { data: progressList, isLoading: loadingProgress, review, reviewing } = useFlashcards()
 
   // State danh sách các bộ từ vựng
@@ -344,6 +346,7 @@ export default function FlashcardReviewPage() {
   // Trạng thái mở modal chọn từ vựng của bộ từ đã nhấn
   const [isWordPickerOpen, setIsWordPickerOpen] = useState(false)
   const [loadingModalWords, setLoadingModalWords] = useState(false)
+  const [modalWordError, setModalWordError] = useState('')
 
   // Trạng thái lật thẻ ở chế độ STUDY
   const [isFlipped, setIsFlipped] = useState(false)
@@ -357,15 +360,17 @@ export default function FlashcardReviewPage() {
   // Từ vựng hiện tại đang hiển thị trong phiên học Flashcard
   const currentStudyWord = studyQueue[studyIndex]
 
-  // Tải danh sách bộ từ vựng tổng hợp từ backend (chỉ 1 request nhanh như question)
+  // Tải danh sách bộ từ vựng từ các khóa học user được phép ôn tập (đã đăng ký / khóa của giảng viên)
   useEffect(() => {
     let isMounted = true
+    setLoadingLists(true)
+    setCourseLists([])
 
     async function fetchCourseVocabSets() {
       try {
         const sets = await flashcardsApi.getAvailableFlashcardSets().catch(() => [])
-        if (isMounted && sets && sets.length > 0) {
-          setCourseLists(sets)
+        if (isMounted) {
+          setCourseLists(Array.isArray(sets) ? sets : [])
         }
       } catch (err) {
         console.error('Không thể tải danh sách bộ từ vựng', err)
@@ -379,7 +384,13 @@ export default function FlashcardReviewPage() {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [userId])
+
+  useEffect(() => {
+    if (listCategory === 'COURSE' && !loadingLists && courseLists.length === 0) {
+      setListCategory('ALL')
+    }
+  }, [listCategory, loadingLists, courseLists.length])
 
   // Tổng hợp tất cả các bộ từ vựng sẵn có
   const allVocabLists = useMemo(() => {
@@ -595,18 +606,20 @@ export default function FlashcardReviewPage() {
   // Mở modal chọn từ khi người học bấm vào bất kỳ bộ từ nào (Tải từ on-demand chỉ khi bấm vào bộ đó)
   const handleOpenListModal = async (list) => {
     setSelectedListId(list.id)
+    setModalWordError('')
+    setSearchWord('')
     setIsWordPickerOpen(true)
 
     // Nếu bộ từ đã có danh sách từ đầy đủ
     if (list.words && list.words.length > 0) {
       const allIds = new Set(list.words.map((w) => w.id))
       setSelectedWordIds(allIds)
-      setSearchWord('')
       return
     }
 
     // Nếu là bộ từ vựng thuộc khoá học chưa tải chi tiết từ (lazy on-demand loading)
     if (list.contentItemId) {
+      setSelectedWordIds(new Set())
       setLoadingModalWords(true)
       try {
         const words = await contentItemsApi.getVocabWords(list.contentItemId)
@@ -621,6 +634,11 @@ export default function FlashcardReviewPage() {
         }
       } catch (err) {
         console.error('Không thể tải từ vựng của bộ này:', err)
+        setModalWordError(
+          err.response?.data?.message ||
+            err.response?.data?.error ||
+            'Không thể tải danh sách từ vựng của bộ từ này.'
+        )
       } finally {
         setLoadingModalWords(false)
       }
@@ -1269,7 +1287,13 @@ export default function FlashcardReviewPage() {
                     </div>
                   ) : (
                     <div className="empty-state" style={{ padding: 32, textAlign: 'center' }}>
-                      <p className="text-dim">Không tìm thấy từ vựng nào khớp với từ khóa "{searchWord}".</p>
+                      <p className="text-dim">
+                        {modalWordError
+                          ? modalWordError
+                          : searchWord.trim()
+                            ? `Không tìm thấy từ vựng nào khớp với từ khóa "${searchWord}".`
+                            : 'Bộ từ vựng này hiện chưa có từ vựng nào.'}
+                      </p>
                     </div>
                   )}
                 </div>

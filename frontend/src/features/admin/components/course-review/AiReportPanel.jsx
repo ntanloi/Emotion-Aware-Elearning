@@ -15,6 +15,10 @@ import {
 } from 'lucide-react'
 import RiskBadge from '@admin/components/ui/RiskBadge.jsx'
 import { RULE_NAMES } from '@teacher/utils/rejectReasonParser.js'
+import {
+  filterModerationIssues,
+  getModerationIssueCounts,
+} from '@admin/utils/moderationIssueFilters.js'
 
 import { formatVnDateTime } from '@shared/utils/dateTime.js'
 // Bổ sung các rule name thường gặp trong moderation
@@ -53,7 +57,7 @@ export default function AiReportPanel({
   onDecision,
   decidingIssueId,
 }) {
-  const [filterTab, setFilterTab] = useState('ALL') // ALL | ERROR | WARNING | UNDECIDED | NEED_FIX | READINESS
+  const [filterTab, setFilterTab] = useState('ALL') // ALL | ERROR | WARNING | INFO | NEED_FIX | READINESS
   const [activeNoteInputId, setActiveNoteInputId] = useState(null)
   const [noteText, setNoteText] = useState('')
 
@@ -92,24 +96,23 @@ export default function AiReportPanel({
   }, [moderationData, aiReport])
 
   // Lọc theo tab
-  const filteredIssues = useMemo(() => {
-    return issues.filter((issue) => {
-      const sev = issue.severity?.toUpperCase()
-      const dec = issue.decision?.decision?.toUpperCase()
-      if (filterTab === 'ERROR') return sev === 'ERROR' || sev === 'BLOCKER'
-      if (filterTab === 'WARNING') return sev === 'WARNING'
-      if (filterTab === 'UNDECIDED') return (sev === 'ERROR' || sev === 'BLOCKER') && !dec
-      if (filterTab === 'NEED_FIX') return dec === 'NEED_FIX'
-      return true
-    })
-  }, [issues, filterTab])
+  const filteredIssues = useMemo(
+    () => filterModerationIssues(issues, filterTab),
+    [issues, filterTab]
+  )
 
   const riskLevel = moderationData?.riskLevel || aiReport?.riskLevel || 'LOW'
   const riskScore = moderationData?.riskScore ?? aiReport?.riskScore ?? 0
-  const errorCount = moderationData?.errorCount ?? aiReport?.errorCount ?? 0
-  const warningCount = moderationData?.warningCount ?? aiReport?.warningCount ?? 0
-  const undecidedErrors = moderationData?.undecidedErrorCount ?? 0
-  const needFixCount = moderationData?.needFixCount ?? 0
+  const { errorCount, warningCount, infoCount, needFixCount } = useMemo(
+    () => getModerationIssueCounts(issues, moderationData, aiReport),
+    [issues, moderationData, aiReport]
+  )
+  const severityTabs = [
+    { key: 'ALL', label: `Tất cả (${issues.length})`, activeColor: 'var(--text)', count: issues.length },
+    { key: 'ERROR', label: `Lỗi (${errorCount})`, activeColor: 'var(--c-danger)', count: errorCount },
+    { key: 'WARNING', label: `Lưu ý (${warningCount})`, activeColor: 'var(--c-warning)', count: warningCount },
+    { key: 'INFO', label: `Khuyến nghị (${infoCount})`, activeColor: 'var(--info)', count: infoCount },
+  ]
 
   const handleOpenNoteInput = (issueId, currentNote) => {
     setActiveNoteInputId(issueId)
@@ -206,94 +209,46 @@ export default function AiReportPanel({
       <div
         style={{
           display: 'flex',
-          gap: 4,
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: 3,
           marginBottom: 12,
           padding: 3,
           background: 'var(--surface-2)',
           borderRadius: 8,
-          overflowX: 'auto',
         }}
       >
-        <button
-          type="button"
-          onClick={() => setFilterTab('ALL')}
-          style={{
-            border: 'none',
-            background: filterTab === 'ALL' ? 'var(--surface)' : 'transparent',
-            color: filterTab === 'ALL' ? 'var(--text)' : 'var(--text-muted)',
-            boxShadow: filterTab === 'ALL' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-            padding: '5px 9px',
-            borderRadius: 6,
-            fontSize: 12,
-            fontWeight: filterTab === 'ALL' ? 700 : 500,
-            cursor: 'pointer',
-            whiteSpace: 'nowrap',
-            transition: 'all 0.15s ease',
-          }}
-        >
-          Tất cả ({issues.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setFilterTab('ERROR')}
-          style={{
-            border: 'none',
-            background: filterTab === 'ERROR' ? 'var(--surface)' : 'transparent',
-            color: errorCount > 0 ? 'var(--c-danger)' : filterTab === 'ERROR' ? 'var(--text)' : 'var(--text-muted)',
-            boxShadow: filterTab === 'ERROR' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-            padding: '5px 9px',
-            borderRadius: 6,
-            fontSize: 12,
-            fontWeight: filterTab === 'ERROR' ? 700 : 500,
-            cursor: 'pointer',
-            whiteSpace: 'nowrap',
-            transition: 'all 0.15s ease',
-          }}
-        >
-          Lỗi ({errorCount})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setFilterTab('WARNING')}
-          style={{
-            border: 'none',
-            background: filterTab === 'WARNING' ? 'var(--surface)' : 'transparent',
-            color: warningCount > 0 ? 'var(--c-warning)' : filterTab === 'WARNING' ? 'var(--text)' : 'var(--text-muted)',
-            boxShadow: filterTab === 'WARNING' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-            padding: '5px 9px',
-            borderRadius: 6,
-            fontSize: 12,
-            fontWeight: filterTab === 'WARNING' ? 700 : 500,
-            cursor: 'pointer',
-            whiteSpace: 'nowrap',
-            transition: 'all 0.15s ease',
-          }}
-        >
-          Lưu ý ({warningCount})
-        </button>
-
-        {undecidedErrors > 0 && (
-          <button
-            type="button"
-            onClick={() => setFilterTab('UNDECIDED')}
-            style={{
-              border: 'none',
-              background: filterTab === 'UNDECIDED' ? 'var(--c-danger)' : 'var(--bad-soft)',
-              color: filterTab === 'UNDECIDED' ? 'var(--surface)' : 'var(--c-danger)',
-              padding: '5px 9px',
-              borderRadius: 6,
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            Chưa duyệt ({undecidedErrors})
-          </button>
-        )}
+        {severityTabs.map((tab) => {
+          const isActive = filterTab === tab.key
+          const textColor =
+            tab.key !== 'ALL' && tab.count > 0
+              ? tab.activeColor
+              : isActive
+                ? 'var(--text)'
+                : 'var(--text-muted)'
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setFilterTab(tab.key)}
+              style={{
+                border: 'none',
+                background: isActive ? 'var(--surface)' : 'transparent',
+                color: textColor,
+                boxShadow: isActive ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                padding: '5px 6px',
+                borderRadius: 6,
+                fontSize: 12,
+                fontWeight: isActive ? 700 : 500,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              {tab.label}
+            </button>
+          )
+        })}
 
         {needFixCount > 0 && (
           <button
@@ -303,7 +258,7 @@ export default function AiReportPanel({
               border: 'none',
               background: filterTab === 'NEED_FIX' ? 'var(--emotion-noface)' : 'var(--emotion-noface-soft)',
               color: filterTab === 'NEED_FIX' ? 'var(--surface)' : 'var(--emotion-noface)',
-              padding: '5px 9px',
+              padding: '5px 7px',
               borderRadius: 6,
               fontSize: 12,
               fontWeight: 700,
@@ -324,7 +279,7 @@ export default function AiReportPanel({
             background: filterTab === 'READINESS' ? 'var(--surface)' : 'transparent',
             color: filterTab === 'READINESS' ? 'var(--info)' : 'var(--text-muted)',
             boxShadow: filterTab === 'READINESS' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-            padding: '5px 9px',
+            padding: '5px 7px',
             borderRadius: 6,
             fontSize: 12,
             fontWeight: filterTab === 'READINESS' ? 700 : 500,

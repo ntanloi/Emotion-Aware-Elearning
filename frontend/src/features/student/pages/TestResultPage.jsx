@@ -1,7 +1,9 @@
 import { useEffect, useState, useMemo } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { Award, Clock, CheckCircle2, XCircle, RotateCcw, ArrowLeft, Filter, BookOpen, ChevronDown, ChevronUp, Bot } from 'lucide-react'
+import { useAuthStore } from '@auth/store/authStore.js'
 import { useChatStore } from '@student/stores/useChatStore.js'
+import { canUseChatbotInLayout } from '@student/utils/chatbotAccess.js'
 import { getAttemptResult } from '@student/api/tests.js'
 import Skeleton from '@shared/components/ui/Skeleton.jsx'
 import '@student/components/tests/tests.css'
@@ -10,6 +12,9 @@ import { formatVnTime } from '@shared/utils/dateTime.js'
 export default function TestResultPage() {
   const { attemptId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const user = useAuthStore((s) => s.user)
+  const canAskAi = canUseChatbotInLayout({ user, pathname: location.pathname, search: location.search })
 
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -432,22 +437,24 @@ export default function TestResultPage() {
                 )}
 
                 {/* Nút Hỏi AI về câu hỏi này */}
-                <div style={{ marginTop: 12, paddingTop: 8, borderTop: '1px dashed var(--border)', display: 'flex', justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    className="btn secondary sm flex-row"
-                    style={{ gap: 5, fontSize: 12, padding: '4px 10px' }}
-                    onClick={() =>
-                      useChatStore.getState().openWith({
-                        contextType: 'QUESTION_EXPLAIN',
-                        contextRefId: q.questionId,
-                      })
-                    }
-                  >
-                    <Bot size={13} color="var(--accent)" />
-                    <span>Hỏi AI về câu này</span>
-                  </button>
-                </div>
+                {canAskAi && (
+                  <div style={{ marginTop: 12, paddingTop: 8, borderTop: '1px dashed var(--border)', display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="btn secondary sm flex-row"
+                      style={{ gap: 5, fontSize: 12, padding: '4px 10px' }}
+                      onClick={() =>
+                        useChatStore.getState().openWith({
+                          contextType: 'QUESTION_EXPLAIN',
+                          contextRefId: q.questionId,
+                        })
+                      }
+                    >
+                      <Bot size={13} color="var(--accent)" />
+                      <span>Hỏi AI về câu này</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )
           })}

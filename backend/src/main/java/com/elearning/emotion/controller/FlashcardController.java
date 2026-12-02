@@ -30,10 +30,10 @@ public class FlashcardController {
     private final VocabExampleRepository vocabExampleRepository;
     private final FlashcardService flashcardService;
 
-    /** Lấy danh sách các bộ từ vựng sẵn có từ khóa học với truy vấn SQL gom nhóm siêu tốc */
+    /** Lấy danh sách bộ từ vựng thuộc các khóa học user được phép ôn tập (đã đăng ký / khóa của giảng viên) */
     @GetMapping("/available-sets")
-    public List<FlashcardSetSummaryDto> availableSets() {
-        return flashcardService.getAvailableVocabSets();
+    public List<FlashcardSetSummaryDto> availableSets(@AuthenticationPrincipal String userId) {
+        return flashcardService.getAvailableVocabSets(userId);
     }
 
     @GetMapping("/mine")
