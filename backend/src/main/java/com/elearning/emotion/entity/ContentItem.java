@@ -64,6 +64,9 @@ public class ContentItem {
     @Column(name = "preview_duration_seconds")
     private Integer previewDurationSeconds;
 
+    @Column(name = "current_revision_id", columnDefinition = "CHAR(36)")
+    private String currentRevisionId;
+
     public boolean isVideoLecture() {
         return "VIDEO_LECTURE".equals(type);
     }

@@ -8,6 +8,7 @@ import CourseFeaturedReviews from '@student/components/CourseFeaturedReviews.jsx
 import CoursePreviewLessons from '@student/components/CoursePreviewLessons.jsx'
 import { resolveMediaUrl } from '@config/media.js'
 import Skeleton from '@shared/components/ui/Skeleton.jsx'
+import { getCourseQualityBadgeMeta } from '@shared/utils/lessonAlertTicketHelpers.js'
 import {
   ChevronRight,
   Clock,
@@ -76,6 +77,21 @@ export default function CourseDetailPage() {
                   <GraduationCap size={13} /> {course.level}
                 </span>
               )}
+              {(() => {
+                const qBadge = getCourseQualityBadgeMeta(course.qualityBadge)
+                if (!qBadge) return null
+                return (
+                  <span
+                    className="course-category-tag"
+                    style={{
+                      background: qBadge.tone === 'success' ? '#dcfce7' : '#fef3c7',
+                      color: qBadge.tone === 'success' ? '#166534' : '#92400e',
+                    }}
+                  >
+                    {qBadge.label}
+                  </span>
+                )
+              })()}
               <span className="course-category-tag">TOEIC Full Skills</span>
               {course.averageRating != null && (
                 <span className="course-category-tag" style={{ color: 'var(--warn)' }}>
@@ -211,6 +227,23 @@ export default function CourseDetailPage() {
                   </div>
                 )}
               </div>
+
+              {course.enrollmentBlocked && (
+                <div
+                  style={{
+                    marginBottom: 12,
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    color: '#991b1b',
+                    fontSize: 12.5,
+                    lineHeight: 1.45,
+                  }}
+                >
+                  Khóa học đang tạm giới hạn nhận học viên mới trong thời gian nâng cấp chất lượng nội dung. Học viên đã đăng ký vẫn tiếp tục học bình thường.
+                </div>
+              )}
 
               {/* Nút hành động Vào học / Đăng ký */}
               <EnrollButton

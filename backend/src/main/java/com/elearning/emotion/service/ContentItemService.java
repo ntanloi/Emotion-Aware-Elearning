@@ -15,6 +15,7 @@ import com.elearning.emotion.repository.MediaAssetRepository;
 import com.elearning.emotion.repository.VocabSetItemRepository;
 import com.elearning.emotion.repository.VocabWordRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +36,9 @@ public class ContentItemService {
     private final CourseService courseService;
     private final ContentGroupRepository contentGroupRepository;
     private final HtmlSanitizerService htmlSanitizerService;
+
+    @Autowired(required = false)
+    private ContentRevisionService contentRevisionService;
 
     public ContentItem create(String teacherId, ContentItemCreateRequest req) {
         if (!VALID_TYPES.contains(req.type())) {
@@ -72,6 +76,9 @@ public class ContentItemService {
                 .bodyHtml(htmlSanitizerService.sanitize(req.bodyHtml()))
                 .build();
         ContentItem saved = contentItemRepository.save(item);
+        if (saved.isVideoLecture() && contentRevisionService != null) {
+            contentRevisionService.ensureBaselineRevision(saved, teacherId);
+        }
         courseService.notifyContentChanged(course);
         return saved;
     }
@@ -79,6 +86,11 @@ public class ContentItemService {
     /** Field null trong req = giu nguyen gia tri cu. groupId="" (chuoi rong) = go khoi Nhom hien tai. */
     public ContentItem update(String teacherId, String contentItemId, ContentItemUpdateRequest req) {
         ContentItem item = getOwnedOrThrow(teacherId, contentItemId);
+        String oldTitle = item.getTitle();
+        MediaAsset oldMedia = item.getVideoMedia();
+        String oldMediaId = oldMedia != null ? oldMedia.getId() : null;
+        String oldBodyHtml = item.getBodyHtml();
+
         if (req.title() != null) item.setTitle(req.title());
         if (req.timeLimitMinutes() != null) item.setTimeLimitMinutes(req.timeLimitMinutes());
         if (req.videoMediaId() != null) item.setVideoMedia(resolveMedia(req.videoMediaId()));
@@ -97,6 +109,10 @@ public class ContentItemService {
             }
         }
         ContentItem saved = contentItemRepository.save(item);
+        if (saved.isVideoLecture() && contentRevisionService != null) {
+            contentRevisionService.recordUpdateRevision(
+                    saved, oldTitle, oldMediaId, oldMedia, oldBodyHtml, teacherId, null);
+        }
         courseService.notifyContentChanged(saved.getCourse());
         return saved;
     }

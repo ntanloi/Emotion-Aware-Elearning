@@ -27,10 +27,10 @@ public interface TeacherWalletEntryRepository extends JpaRepository<TeacherWalle
     BigDecimal sumAvailableLedgerByTeacherId(@Param("teacherId") String teacherId, @Param("now") LocalDateTime now);
 
     /**
-     * Tổng thu nhập thực nhận của giảng viên (chưa trừ các lần rút).
+     * Tổng thu nhập thực nhận của giảng viên (đã tính cả PENALTY âm nếu vi phạm chất lượng để giữ cân bằng sổ cái).
      */
     @Query("SELECT COALESCE(SUM(e.amount), 0) FROM TeacherWalletEntry e " +
-           "WHERE e.teacher.id = :teacherId AND e.type IN ('SALE', 'REWARD_RELEASE', 'REFUND')")
+           "WHERE e.teacher.id = :teacherId AND e.type IN ('SALE', 'REWARD_RELEASE', 'REFUND', 'PENALTY')")
     BigDecimal sumEarnedByTeacherId(@Param("teacherId") String teacherId);
 
     /**

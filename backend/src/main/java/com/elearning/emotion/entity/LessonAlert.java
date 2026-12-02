@@ -65,6 +65,9 @@ public class LessonAlert {
     @Builder.Default
     private String status = "OPEN";
 
+    @Column(name = "ticket_id", columnDefinition = "CHAR(36)")
+    private String ticketId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

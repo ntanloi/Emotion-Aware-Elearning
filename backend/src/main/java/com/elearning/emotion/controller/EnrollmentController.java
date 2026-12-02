@@ -53,6 +53,9 @@ public class EnrollmentController {
         if (!"PUBLISHED".equals(course.getStatus())) {
             throw new IllegalArgumentException("Khóa học chưa được mở bán");
         }
+        if (Boolean.TRUE.equals(course.getEnrollmentBlocked())) {
+            throw new IllegalStateException("Khóa học đang tạm khóa nhận học viên mới để cải thiện chất lượng bài giảng");
+        }
         if ("EXAM".equalsIgnoreCase(course.getProfile()) || "BANK".equalsIgnoreCase(course.getProfile())) {
             throw new IllegalArgumentException("Khóa học nội bộ chứa đề thi, không hỗ trợ ghi danh trực tiếp");
         }

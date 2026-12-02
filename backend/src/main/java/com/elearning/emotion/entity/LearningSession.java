@@ -70,6 +70,9 @@ public class LearningSession {
     @Column(name = "last_active_at")
     private LocalDateTime lastActiveAt;
 
+    @Column(name = "revision_id", columnDefinition = "CHAR(36)")
+    private String revisionId;
+
     public LocalDateTime getEndedAt() { return endTime; }
 
     @PrePersist

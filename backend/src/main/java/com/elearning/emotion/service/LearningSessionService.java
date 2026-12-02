@@ -75,6 +75,7 @@ public class LearningSessionService {
                 .contentItem(contentItem)
                 .status("WAITING")
                 .hasCameraPermission(false)
+                .revisionId(contentItem.getCurrentRevisionId())
                 .build();
         LearningSession createdSession = sessionRepository.save(session);
         emotionLogWriter.markStatsDirty(contentItemId);

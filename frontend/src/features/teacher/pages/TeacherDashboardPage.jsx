@@ -36,6 +36,8 @@ import * as teacherTestsApi from '@teacher/api/teacherTests.js'
 import VideoEmotionTimelineModal from '@teacher/components/VideoEmotionTimelineModal.jsx'
 import TeacherWalletRevenueView from '@teacher/components/TeacherWalletRevenueView.jsx'
 import LiveClassPanel from '@teacher/components/LiveClassPanel.jsx'
+import TeacherLessonAlertTicketsPanel from '@teacher/components/TeacherLessonAlertTicketsPanel.jsx'
+import { isAlertTicketEligible } from '@shared/utils/lessonAlertTicketHelpers.js'
 import { useRealtimeEvent } from '@shared/realtime/index.js'
 import { useToast } from '@shared/context/AppUIContext.jsx'
 
@@ -131,6 +133,11 @@ export default function TeacherDashboardPage() {
   }
 
   const handleDismissAlert = async (alertId) => {
+    const target = alerts.find((a) => a.id === alertId)
+    if (isAlertTicketEligible(target)) {
+      toast.error('Cảnh báo mức CAO + Bối rối (≥ 10 học viên) không thể tự bỏ qua; Kiểm duyệt viên sẽ xác minh trước khi tạo ticket 90 ngày.')
+      return
+    }
     try {
       await alertsApi.updateAlertStatus(alertId, 'DISMISSED')
       setAlerts((prev) => prev.filter((a) => a.id !== alertId))
@@ -933,6 +940,20 @@ export default function TeacherDashboardPage() {
             {/* Nội dung Sub-tab 1: Bài giảng Video */}
             {emotionSubTab === 'video' && (
               <div>
+                <TeacherLessonAlertTicketsPanel
+                  onOpenTimeline={(tk) =>
+                    handleOpenAlertSegment({
+                      contentItemId: tk.contentItemId,
+                      lessonTitle: tk.lessonTitle,
+                      startSec: tk.startSec,
+                    })
+                  }
+                  onTicketUpdated={() => {
+                    loadAlerts()
+                    loadDashboard({ silent: true })
+                  }}
+                  toast={toast}
+                />
             {/* H2: KHỐI CẢNH BÁO ĐOẠN CẦN XEM LẠI TRONG BÀI GIẢNG */}
             <div
               style={{
@@ -1207,16 +1228,32 @@ export default function TeacherDashboardPage() {
                               <Check size={12} color='var(--good)' />
                               <span>Đã xem</span>
                             </button>
-                            <button
-                              type="button"
-                              className="btn secondary sm flex-row"
-                              onClick={() => handleDismissAlert(alt.id)}
-                              style={{ fontSize: 11.5, gap: 4, color: 'var(--text-dim)' }}
-                              title="Bỏ qua cảnh báo này nếu đây không phải vấn đề sư phạm"
-                            >
-                              <X size={12} />
-                              <span>Bỏ qua</span>
-                            </button>
+                            {!isAlertTicketEligible(alt) ? (
+                              <button
+                                type="button"
+                                className="btn secondary sm flex-row"
+                                onClick={() => handleDismissAlert(alt.id)}
+                                style={{ fontSize: 11.5, gap: 4, color: 'var(--text-dim)' }}
+                                title="Bỏ qua cảnh báo này nếu đây không phải vấn đề sư phạm"
+                              >
+                                <X size={12} />
+                                <span>Bỏ qua</span>
+                              </button>
+                            ) : (
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 600,
+                                  padding: '3px 8px',
+                                  borderRadius: 6,
+                                  background: '#fef2f2',
+                                  color: '#991b1b',
+                                }}
+                                title="Cảnh báo mức CAO + Bối rối (≥ 10 học viên) không thể tự bỏ qua; Kiểm duyệt viên sẽ xác minh để lập ticket 90 ngày"
+                              >
+                                Chờ KDV xác minh
+                              </span>
+                            )}
                           </div>
                         </div>
                       )

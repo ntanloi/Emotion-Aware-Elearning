@@ -110,6 +110,16 @@ app:
       ignore-warmup-seconds: ${EMOTION_ALERT_WARMUP_SEC:60}
       min-consecutive-buckets: ${EMOTION_ALERT_MIN_BUCKETS:2}
       demo-seed-enabled: ${ALERT_DEMO_SEED_ENABLED:false}
+    penalty:
+      shadow-mode: ${PENALTY_SHADOW_MODE:true} # GD 5: chay thu 1-2 thang, tinh toan va ghi log khong tru tien that
+      min-students: ${PENALTY_MIN_STUDENTS:10}
+      deadline-days: ${PENALTY_DEADLINE_DAYS:90}
+      grace-days: ${PENALTY_GRACE_DAYS:7}
+      fast-response-days: ${PENALTY_FAST_RESPONSE_DAYS:30}
+      reverify-max-confused-ratio: ${PENALTY_MAX_CONFUSED_RATIO:0.30}
+      reverify-min-reduction-ratio: ${PENALTY_MIN_REDUCTION_RATIO:0.50}
+      escrow-deduction-percent: ${PENALTY_ESCROW_PERCENT:10}
+      terms-version: ${PENALTY_TERMS_VERSION:v1}
   ai-service:
     # Dia chi ai-service (Python). Doi khi ban cua ban deploy that.
     base-url: ${AI_SERVICE_URL:http://localhost:8000}
@@ -127,7 +137,7 @@ app:
     order-expire-hours: ${ORDER_EXPIRE_HOURS:24}
   reward:
     tracking-enabled: true          # luôn theo dõi lượt xem (phục vụ chạy bóng)
-    enabled: ${REWARD_ENABLED:false} # false: chưa giữ tiền 10%, chỉ theo dõi
+    enabled: ${REWARD_ENABLED:true}  # GĐ 0: bật giữ 10% escrow phục vụ chương trình thưởng & kiểm soát chất lượng
     escrow-percent: 10
     required-video-percent: 70
     max-bad-percent: 30

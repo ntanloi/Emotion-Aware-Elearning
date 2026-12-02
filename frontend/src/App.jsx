@@ -40,6 +40,7 @@ import AdminAuditLogPage from "@admin/pages/AdminAuditLogPage.jsx";
 import AdminReviewsPage from "@admin/pages/AdminReviewsPage.jsx";
 import AdminFinancePage from "@admin/pages/AdminFinancePage.jsx";
 import AdminLexiconPage from "@admin/pages/AdminLexiconPage.jsx";
+import AdminLessonAlertsPage from "@admin/pages/AdminLessonAlertsPage.jsx";
 import AdminTestModerationPage from "@admin/pages/AdminTestModerationPage.jsx";
 import NotFoundPage from "@shared/components/NotFoundPage.jsx";
 import { useAuthStore } from "@auth/store/authStore.js";
@@ -95,6 +96,7 @@ export default function App() {
               <Route path="moderation" element={<AdminModerationQueuePage />} />
               <Route path="moderation/:courseId" element={<AdminCourseReviewDetailPage />} />
               <Route path="courses" element={<AdminCourseListPage />} />
+              <Route path="lesson-alerts" element={<AdminLessonAlertsPage />} />
               <Route path="tests" element={<AdminTestModerationPage />} />
               <Route path="reviews" element={<AdminReviewsPage />} />
               <Route path="teachers" element={<AdminTeacherApprovalPage />} />
