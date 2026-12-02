@@ -12,6 +12,7 @@ import {
   mergeTicketsAndAlerts,
   sortCoursesWithQualityPriority,
   getEnrollActionState,
+  resolveTicketVideoPlayback,
 } from '../features/shared/utils/lessonAlertTicketHelpers.js'
 
 test('TICKET_STATUS_META maps all lifecycle statuses', () => {
@@ -188,4 +189,26 @@ test('mergeTicketsAndAlerts deduplicates ticket-linked alerts, enriches tickets,
   )
   assert.equal(merged.advisoryAlerts[0].nStudents, 8)
   assert.equal(merged.advisoryAlerts[1].nStudents, 12)
+})
+
+test('resolveTicketVideoPlayback classifies empty, MP4, Cloudinary, YouTube, and Google Drive links accurately', () => {
+  assert.equal(resolveTicketVideoPlayback(null).mode, 'empty')
+  assert.equal(resolveTicketVideoPlayback('   ').mode, 'empty')
+
+  const ytWatch = resolveTicketVideoPlayback('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=15')
+  assert.equal(ytWatch.mode, 'iframe')
+  assert.equal(ytWatch.primaryUrl, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0')
+
+  const ytShort = resolveTicketVideoPlayback('https://youtu.be/dQw4w9WgXcQ')
+  assert.equal(ytShort.mode, 'iframe')
+  assert.equal(ytShort.primaryUrl, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0')
+
+  const gDrive = resolveTicketVideoPlayback('https://drive.google.com/file/d/1AbC_xYz-99/view?usp=sharing')
+  assert.equal(gDrive.mode, 'drive')
+  assert.equal(gDrive.primaryUrl, '/drive-proxy/download?id=1AbC_xYz-99&export=download')
+  assert.equal(gDrive.fallbackUrl, 'https://drive.google.com/file/d/1AbC_xYz-99/preview')
+
+  const mp4 = resolveTicketVideoPlayback('https://res.cloudinary.com/demo/video/upload/sea_turtle.mp4')
+  assert.equal(mp4.mode, 'video')
+  assert.equal(mp4.primaryUrl, 'https://res.cloudinary.com/demo/video/upload/sea_turtle.mp4')
 })

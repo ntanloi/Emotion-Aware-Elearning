@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { Image, Headphones, Video } from 'lucide-react'
 import { uploadMedia } from '@shared/api/media.js'
+import { resolveMediaUrl } from '@config/media.js'
 
 const ACCEPT_BY_TYPE = {
   IMAGE: { 'image/*': [] },
@@ -94,7 +95,7 @@ export default function MediaUploader({ type, value, onChange, label, disabled, 
   }
 
   if (value) {
-    const previewSrc = value.url || value.previewUrl
+    const previewSrc = value.url ? resolveMediaUrl(value.url) : value.previewUrl
     return (
       <div>
         <div className="media-preview">

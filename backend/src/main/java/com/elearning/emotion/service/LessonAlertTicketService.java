@@ -122,6 +122,7 @@ public class LessonAlertTicketService {
             }
             ticketRepository.save(existing);
             attachTicketToAlerts(eligibleAlerts, existing.getId());
+            publishTicketRealtime(existing, "UPDATED");
             return;
         }
 
@@ -150,7 +151,13 @@ public class LessonAlertTicketService {
                 .build());
 
         attachTicketToAlerts(eligibleAlerts, created.getId());
-        realtimePublisher.publishToRole("MODERATOR", "lesson-alert-ticket", Map.of("ticketId", created.getId()));
+        publishTicketRealtime(created, "CREATED");
+        notifyModerators(
+                "Ticket điểm nghẽn cảm xúc mới",
+                String.format("Bài '%s' vừa phát sinh ticket cần kiểm duyệt viên xác minh.", item.getTitle()),
+                "TICKET_CREATED",
+                created.getId()
+        );
     }
 
     private void attachTicketToAlerts(List<LessonAlert> alerts, String ticketId) {
@@ -226,6 +233,7 @@ public class LessonAlertTicketService {
             closeAlertsForTicket(ticketId, "DISMISSED");
             auditService.log(moderator, "VERIFY_LESSON_ALERT_FALSE_POSITIVE", "LESSON_ALERT_TICKET", ticketId,
                     String.format("{\"comment\":\"%s\"}", sanitizeJsonStr(comment)));
+            publishTicketRealtime(ticket, "FALSE_POSITIVE");
             return toDto(ticket);
         }
 
@@ -250,9 +258,9 @@ public class LessonAlertTicketService {
                     ticketId,
                     "/dashboard/teacher?tab=emotions"
             );
-            realtimePublisher.publishToUser(ticket.getTeacher().getId(), "lesson-alert-ticket", Map.of("ticketId", ticketId));
         }
 
+        publishTicketRealtime(ticket, "VERIFIED");
         auditService.log(moderator, "VERIFY_LESSON_ALERT_VALID", "LESSON_ALERT_TICKET", ticketId,
                 String.format("{\"deadlineDays\":%d,\"comment\":\"%s\"}",
                         penaltyProperties.getDeadlineDays(), sanitizeJsonStr(comment)));
@@ -309,6 +317,7 @@ public class LessonAlertTicketService {
             auditService.log(moderator, "MANUAL_REOPEN_TICKET", "LESSON_ALERT_TICKET", ticketId,
                     String.format("{\"approved\":false,\"comment\":\"%s\"}", sanitizeJsonStr(comment)));
         }
+        publishTicketRealtime(ticket, approved ? "MANUALLY_RESOLVED" : "MANUALLY_REOPENED");
         return toDto(ticket);
     }
 
@@ -339,6 +348,7 @@ public class LessonAlertTicketService {
                         "/dashboard/teacher?tab=emotions"
                 );
             }
+            publishTicketRealtime(ticket, "APPEAL_ACCEPTED");
             return toDto(ticket);
         } else {
             ticket.setStatus("APPEAL_REJECTED");
@@ -361,6 +371,7 @@ public class LessonAlertTicketService {
                         "/dashboard/teacher?tab=emotions"
                 );
             }
+            publishTicketRealtime(ticket, "APPEAL_REJECTED");
             return toDto(ticket);
         }
     }
@@ -528,7 +539,14 @@ public class LessonAlertTicketService {
         closeAlertsForTicket(ticketId, "RESOLVED");
         auditService.log(teacher, "SUBMIT_LESSON_ALERT_FIX", "LESSON_ALERT_TICKET", ticketId,
                 String.format("{\"mediaChanged\":%s,\"hasSupplement\":%s}", mediaChangedInReq || mediaAlreadyChangedSinceBaseline, hasSupplement));
-        realtimePublisher.publishToRole("MODERATOR", "lesson-alert-ticket", Map.of("ticketId", ticketId));
+        publishTicketRealtime(ticket, "FIX_SUBMITTED");
+        notifyModerators(
+                "Giảng viên vừa nộp bản sửa bài giảng",
+                String.format("GV %s đã nộp bản sửa cho bài '%s'. Vui lòng kiểm tra đối chiếu.",
+                        teacher.getFullName(), item.getTitle()),
+                "TICKET_FIX_SUBMITTED",
+                ticketId
+        );
 
         return toDto(ticket);
     }
@@ -554,7 +572,15 @@ public class LessonAlertTicketService {
 
         auditService.log(teacher, "APPEAL_LESSON_ALERT_TICKET", "LESSON_ALERT_TICKET", ticketId,
                 String.format("{\"reason\":\"%s\"}", sanitizeJsonStr(reason)));
-        realtimePublisher.publishToRole("MODERATOR", "lesson-alert-ticket", Map.of("ticketId", ticketId, "appealed", true));
+        publishTicketRealtime(ticket, "APPEALED");
+        notifyModerators(
+                "Giảng viên vừa gửi kháng nghị điểm nghẽn",
+                String.format("GV %s đã gửi giải trình kháng nghị cho bài '%s'.",
+                        teacher != null ? teacher.getFullName() : "",
+                        ticket.getContentItem() != null ? ticket.getContentItem().getTitle() : ""),
+                "TICKET_APPEALED",
+                ticketId
+        );
         return toDto(ticket);
     }
 
@@ -590,5 +616,31 @@ public class LessonAlertTicketService {
 
     private String sanitizeJsonStr(String s) {
         return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "'").replace("\n", " ").replace("\r", "");
+    }
+
+    private void publishTicketRealtime(LessonAlertTicket ticket, String action) {
+        if (ticket == null) return;
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("ticketId", ticket.getId());
+        payload.put("action", action);
+        payload.put("status", ticket.getStatus());
+        if (ticket.getContentItem() != null) {
+            payload.put("contentItemId", ticket.getContentItem().getId());
+            payload.put("lessonTitle", ticket.getContentItem().getTitle());
+        }
+        realtimePublisher.publishToModerationStaff("lesson-alert-ticket", payload);
+        realtimePublisher.publishToModerationStaff("admin-stats", Map.of("reason", action, "ticketId", ticket.getId()));
+        if (ticket.getTeacher() != null) {
+            realtimePublisher.publishToUser(ticket.getTeacher().getId(), "lesson-alert-ticket", payload);
+        }
+    }
+
+    private void notifyModerators(String title, String content, String type, String referenceId) {
+        List<User> moderators = userRepository.findByRoleOrderByCreatedAtAsc("MODERATOR");
+        for (User mod : moderators) {
+            if ("ACTIVE".equalsIgnoreCase(mod.getStatus()) && mod.getDeletedAt() == null) {
+                notificationService.send(mod.getId(), title, content, type, referenceId, "/admin/lesson-alerts");
+            }
+        }
     }
 }

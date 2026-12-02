@@ -22,7 +22,7 @@ import {
   isAlertTicketEligible,
   mergeTicketsAndAlerts,
 } from '@shared/utils/lessonAlertTicketHelpers.js'
-import { formatVnDate, vnTime } from '@shared/utils/dateTime.js'
+import { formatVnDate, formatVnTime } from '@shared/utils/dateTime.js'
 import {
   ShieldAlert,
   Clock,
@@ -405,7 +405,7 @@ export default function TeacherLessonAlertTicketsPanel({
         <div style={{ fontSize: 11.5, color: '#059669', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 5 }}>
           <CheckCircle2 size={13} />
           <span>
-            Đã đồng ý điều khoản chất lượng ({terms.acceptedVersion}) lúc {vnTime(terms.acceptedAt)} {formatVnDate(terms.acceptedAt)}.
+            Đã đồng ý điều khoản chất lượng ({terms.acceptedVersion}) lúc {formatVnTime(terms.acceptedAt)} {formatVnDate(terms.acceptedAt)}.
           </span>
         </div>
       ) : null}

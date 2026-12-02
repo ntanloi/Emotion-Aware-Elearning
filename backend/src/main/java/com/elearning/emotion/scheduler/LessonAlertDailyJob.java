@@ -90,6 +90,9 @@ public class LessonAlertDailyJob {
                 log.error("[LessonAlertDailyJob] Lỗi áp dụng xử phạt ticket {}: {}", id, ex.getMessage(), ex);
             }
         }
+
+        realtimePublisher.publishToModerationStaff("lesson-alert-ticket", Map.of("action", "DAILY_JOB"));
+        realtimePublisher.publishToModerationStaff("admin-stats", Map.of("reason", "LESSON_ALERT_DAILY_JOB"));
     }
 
     private void processRemindersAndExpiry(LessonAlertTicket ticket, LocalDateTime now) {
@@ -112,8 +115,11 @@ public class LessonAlertDailyJob {
                         ticket.getId(),
                         "/dashboard/teacher?tab=emotions"
                 );
-                realtimePublisher.publishToUser(ticket.getTeacher().getId(), "lesson-alert-ticket", Map.of("ticketId", ticket.getId()));
+                realtimePublisher.publishToUser(ticket.getTeacher().getId(), "lesson-alert-ticket",
+                        Map.of("ticketId", ticket.getId(), "action", "OVERDUE", "status", "OVERDUE"));
             }
+            realtimePublisher.publishToModerationStaff("lesson-alert-ticket",
+                    Map.of("ticketId", ticket.getId(), "action", "OVERDUE", "status", "OVERDUE"));
             return;
         }
 

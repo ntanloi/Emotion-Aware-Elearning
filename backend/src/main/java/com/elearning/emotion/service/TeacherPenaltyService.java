@@ -147,8 +147,13 @@ public class TeacherPenaltyService {
                     "/dashboard/teacher?tab=emotions"
             );
             realtimePublisher.publishToUser(teacher.getId(), "wallet-update", Map.of("ticketId", ticket.getId()));
+            realtimePublisher.publishToUser(teacher.getId(), "lesson-alert-ticket",
+                    Map.of("ticketId", ticket.getId(), "action", "PENALIZED", "status", ticket.getStatus()));
         }
-        realtimePublisher.publishToRole("MODERATOR", "lesson-alert-ticket", Map.of("ticketId", ticket.getId()));
+        realtimePublisher.publishToModerationStaff("lesson-alert-ticket",
+                Map.of("ticketId", ticket.getId(), "action", "PENALIZED", "status", ticket.getStatus()));
+        realtimePublisher.publishToModerationStaff("admin-stats",
+                Map.of("reason", "PENALIZED", "ticketId", ticket.getId()));
 
         auditService.log(null, "PENALTY_APPLIED", "LESSON_ALERT_TICKET", ticket.getId(),
                 String.format("{\"escalationLevel\":%d,\"penaltyAmount\":%s,\"courseId\":\"%s\"}",
