@@ -7,7 +7,9 @@ import {
   getEscalationLabel,
   formatTimeSec,
   formatDeadlineCountdown,
+  getAlertTotalStudents,
   isAlertTicketEligible,
+  mergeTicketsAndAlerts,
   sortCoursesWithQualityPriority,
   getEnrollActionState,
 } from '../features/shared/utils/lessonAlertTicketHelpers.js'
@@ -88,4 +90,102 @@ test('getEnrollActionState preserves learning for enrolled users on SUSPENDED co
   assert.equal(getEnrollActionState({ isEnrolled: false, course: { status: 'PUBLISHED', enrollmentBlocked: true, price: 500000 } }), 'ENROLLMENT_BLOCKED')
   assert.equal(getEnrollActionState({ isEnrolled: false, course: { status: 'PUBLISHED', enrollmentBlocked: false, price: 0 } }), 'ENROLL_FREE')
   assert.equal(getEnrollActionState({ isEnrolled: false, course: { status: 'PUBLISHED', enrollmentBlocked: false, price: 500000 } }), 'PAY_AND_ENROLL')
+})
+
+test('getAlertTotalStudents and isAlertTicketEligible support Jackson lowercase nstudents serialization', () => {
+  const jacksonAlert = { severity: 'HIGH', dominantState: 'CONFUSED', nstudents: 12 }
+  assert.equal(getAlertTotalStudents(jacksonAlert), 12)
+  assert.equal(isAlertTicketEligible(jacksonAlert), true)
+  assert.equal(getAlertTotalStudents({ nStudents: 15, nstudents: 12 }), 15)
+  assert.equal(getAlertTotalStudents(null), 0)
+  assert.equal(isAlertTicketEligible({ severity: 'HIGH', dominantState: 'CONFUSED', nstudents: 9 }), false)
+})
+
+test('mergeTicketsAndAlerts deduplicates ticket-linked alerts, enriches tickets, sorts priorities, and isolates advisory alerts', () => {
+  const tickets = [
+    { id: 'tk-submitted', contentItemId: 'item-sub', status: 'FIX_SUBMITTED' },
+    { id: 'tk-pending', contentItemId: 'item-1', status: 'PENDING_REVIEW' },
+    { id: 'tk-assigned', contentItemId: 'item-2', status: 'ASSIGNED' },
+    { id: 'tk-overdue', contentItemId: 'item-3', status: 'OVERDUE' },
+    { id: 'tk-resolved', contentItemId: 'item-res', status: 'RESOLVED' },
+    { id: 'tk-false', contentItemId: 'item-fp', status: 'FALSE_POSITIVE' },
+  ]
+
+  const alerts = [
+    // Gắn trực tiếp theo ticketId (kể cả khi chưa phải HIGH+CONFUSED >= 10)
+    {
+      id: 'al-1',
+      ticketId: 'tk-pending',
+      contentItemId: 'item-1',
+      severity: 'HIGH',
+      dominantState: 'CONFUSED',
+      nstudents: 12,
+      recommendation: 'Nên chia nhỏ slide',
+      recurringStudents: 4,
+      sustainedStudents: 5,
+    },
+    // Không có ticketId nhưng đạt ngưỡng HIGH + CONFUSED >= 10 và trùng contentItemId với ticket mở
+    {
+      id: 'al-2',
+      contentItemId: 'item-2',
+      severity: 'HIGH',
+      dominantState: 'CONFUSED',
+      nstudents: 12,
+      recommendation: 'Bổ sung ví dụ minh họa',
+      recurringStudents: 2,
+      sustainedStudents: 3,
+    },
+    // Alert tham khảo độc lập (MEDIUM / BORED)
+    {
+      id: 'al-advisory-med',
+      contentItemId: 'item-1',
+      severity: 'MEDIUM',
+      dominantState: 'BORED',
+      nstudents: 12,
+      negativeRatio: 0.45,
+      recommendation: 'Thêm hoạt động tương tác',
+    },
+    // Alert tham khảo mức HIGH nhưng chỉ có BORED (<10 học viên bối rối) -> không vào ticket
+    {
+      id: 'al-advisory-high-bored',
+      contentItemId: 'item-4',
+      severity: 'HIGH',
+      dominantState: 'BORED',
+      nstudents: 8,
+      negativeRatio: 0.6,
+    },
+  ]
+
+  const merged = mergeTicketsAndAlerts(tickets, alerts)
+
+  // Thứ tự ưu tiên ticket: OVERDUE -> ASSIGNED -> PENDING_REVIEW -> FIX_SUBMITTED -> RESOLVED -> FALSE_POSITIVE
+  assert.deepEqual(
+    merged.tickets.map((t) => t.id),
+    ['tk-overdue', 'tk-assigned', 'tk-pending', 'tk-submitted', 'tk-resolved', 'tk-false']
+  )
+
+  // activeTickets loại RESOLVED & FALSE_POSITIVE
+  assert.deepEqual(
+    merged.activeTickets.map((t) => t.id),
+    ['tk-overdue', 'tk-assigned', 'tk-pending', 'tk-submitted']
+  )
+
+  // Ticket đã được gộp recommendation + số liệu tái phát từ alert tương ứng và không lặp lại trong advisoryAlerts
+  const assignedTicket = merged.tickets.find((t) => t.id === 'tk-assigned')
+  assert.equal(assignedTicket.recommendation, 'Bổ sung ví dụ minh họa')
+  assert.equal(assignedTicket.recurringStudents, 2)
+  assert.equal(assignedTicket.sustainedStudents, 3)
+  assert.equal(assignedTicket.linkedAlerts.length, 1)
+
+  const pendingTicket = merged.tickets.find((t) => t.id === 'tk-pending')
+  assert.equal(pendingTicket.recommendation, 'Nên chia nhỏ slide')
+  assert.equal(pendingTicket.recurringStudents, 4)
+
+  // advisoryAlerts chỉ chứa các cảnh báo không trùng ticket và được chuẩn hóa nStudents + sắp theo độ nghiêm trọng
+  assert.deepEqual(
+    merged.advisoryAlerts.map((a) => a.id),
+    ['al-advisory-high-bored', 'al-advisory-med']
+  )
+  assert.equal(merged.advisoryAlerts[0].nStudents, 8)
+  assert.equal(merged.advisoryAlerts[1].nStudents, 12)
 })

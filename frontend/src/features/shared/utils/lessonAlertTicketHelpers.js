@@ -64,14 +64,114 @@ export function formatDeadlineCountdown(daysRemaining, status) {
   return `Còn ${d} ngày`
 }
 
+export function getAlertTotalStudents(alert) {
+  if (!alert) return 0
+  return Number(alert.nStudents ?? alert.nstudents ?? 0)
+}
+
 export function isAlertTicketEligible(alert) {
   if (!alert) return false
   if (alert.ticketId) return true
   return (
     alert.severity === 'HIGH' &&
     alert.dominantState === 'CONFUSED' &&
-    Number(alert.nStudents || 0) >= 10
+    getAlertTotalStudents(alert) >= 10
   )
+}
+
+const ACTIVE_TICKET_STATUSES = new Set([
+  'PENDING_REVIEW',
+  'ASSIGNED',
+  'FIX_SUBMITTED',
+  'REOPENED',
+  'OVERDUE',
+  'PENALIZED',
+  'APPEALED',
+])
+
+const TICKET_PRIORITY = {
+  OVERDUE: 1,
+  REOPENED: 2,
+  ASSIGNED: 3,
+  PENALIZED: 4,
+  APPEALED: 5,
+  PENDING_REVIEW: 6,
+  FIX_SUBMITTED: 7,
+  RESOLVED: 8,
+  APPEAL_ACCEPTED: 9,
+  APPEAL_REJECTED: 10,
+  FALSE_POSITIVE: 11,
+}
+
+const SEV_ORDER = { HIGH: 3, MEDIUM: 2, LOW: 1 }
+
+/**
+ * Hợp nhất danh sách Ticket và Segment Alerts:
+ * - Mỗi Alert đã gắn ticketId (hoặc thuộc bài giảng đang có Ticket mở ở mức HIGH+CONFUSED)
+ *   được gộp thông tin bổ trợ vào chính thẻ Ticket để tránh hiển thị trùng lặp 2 lần.
+ * - Các Alert còn lại (ưu tiên vừa/thấp hoặc mất tập trung) giữ làm Gợi ý tham khảo độc lập.
+ */
+export function mergeTicketsAndAlerts(tickets = [], alerts = []) {
+  const safeTickets = Array.isArray(tickets) ? tickets : []
+  const safeAlerts = Array.isArray(alerts) ? alerts : []
+
+  const ticketById = new Map(safeTickets.map((t) => [t.id, t]))
+  const activeTicketByItemId = new Map()
+  for (const t of safeTickets) {
+    if (ACTIVE_TICKET_STATUSES.has(t.status) && !activeTicketByItemId.has(t.contentItemId)) {
+      activeTicketByItemId.set(t.contentItemId, t)
+    }
+  }
+
+  const linkedAlertsByTicketId = new Map()
+  const advisoryAlerts = []
+
+  for (const rawAlert of safeAlerts) {
+    const nStu = getAlertTotalStudents(rawAlert)
+    const alert = { ...rawAlert, nStudents: nStu }
+
+    let matchedTicket = alert.ticketId ? ticketById.get(alert.ticketId) : null
+    if (!matchedTicket && isAlertTicketEligible(alert)) {
+      matchedTicket = activeTicketByItemId.get(alert.contentItemId) || null
+    }
+
+    if (matchedTicket) {
+      if (!linkedAlertsByTicketId.has(matchedTicket.id)) {
+        linkedAlertsByTicketId.set(matchedTicket.id, [])
+      }
+      linkedAlertsByTicketId.get(matchedTicket.id).push(alert)
+    } else {
+      advisoryAlerts.push(alert)
+    }
+  }
+
+  const enrichedTickets = [...safeTickets]
+    .sort((a, b) => (TICKET_PRIORITY[a.status] || 99) - (TICKET_PRIORITY[b.status] || 99))
+    .map((t) => {
+      const linked = linkedAlertsByTicketId.get(t.id) || []
+      const primaryAlert = linked[0] || null
+      return {
+        ...t,
+        linkedAlerts: linked,
+        recommendation: primaryAlert?.recommendation || null,
+        recurringStudents: primaryAlert?.recurringStudents ?? null,
+        sustainedStudents: primaryAlert?.sustainedStudents ?? null,
+        isActiveTicket: ACTIVE_TICKET_STATUSES.has(t.status),
+      }
+    })
+
+  advisoryAlerts.sort((a, b) => {
+    const sa = SEV_ORDER[a.severity] || 1
+    const sb = SEV_ORDER[b.severity] || 1
+    if (sb !== sa) return sb - sa
+    return (b.negativeRatio || 0) - (a.negativeRatio || 0)
+  })
+
+  return {
+    tickets: enrichedTickets,
+    activeTickets: enrichedTickets.filter((t) => t.isActiveTicket),
+    advisoryAlerts,
+  }
 }
 
 export function sortCoursesWithQualityPriority(courses, sortKey = 'DEFAULT') {
