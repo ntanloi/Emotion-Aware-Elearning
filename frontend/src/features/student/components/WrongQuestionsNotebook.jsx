@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import {
   BookOpen,
   CheckCircle2,
@@ -17,7 +17,9 @@ import {
   FileText,
   GraduationCap,
 } from 'lucide-react'
+import { useAuthStore } from '@auth/store/authStore.js'
 import { useChatStore } from '@student/stores/useChatStore.js'
+import { canUseChatbotInLayout } from '@student/utils/chatbotAccess.js'
 
 /**
  * Phân biệt câu hỏi bắt nguồn từ Đề thi TOEIC hay Khóa học:
@@ -89,6 +91,9 @@ export default function WrongQuestionsNotebook({
   onRefresh,
 }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const user = useAuthStore((s) => s.user)
+  const canAskAi = canUseChatbotInLayout({ user, pathname: location.pathname, search: location.search })
   const [sourceFilter, setSourceFilter] = useState('all') // 'all' | 'courses' | 'tests'
   const [selectedTag, setSelectedTag] = useState('')
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -492,19 +497,21 @@ export default function WrongQuestionsNotebook({
                       : 'Luyện tập lại bài kiểm tra trong khóa học hoặc nhờ trợ lý AI giải thích.'}
                   </span>
                   <div className="wrong-q-footer-actions">
-                    <button
-                      type="button"
-                      className="btn secondary sm wrong-q-action-btn wrong-q-action-btn--ai"
-                      onClick={() =>
-                        useChatStore.getState().openWith({
-                          contextType: 'QUESTION_EXPLAIN',
-                          contextRefId: q.questionId,
-                        })
-                      }
-                    >
-                      <Bot size={14} color="var(--accent)" />
-                      <span>Hỏi AI</span>
-                    </button>
+                    {canAskAi && (
+                      <button
+                        type="button"
+                        className="btn secondary sm wrong-q-action-btn wrong-q-action-btn--ai"
+                        onClick={() =>
+                          useChatStore.getState().openWith({
+                            contextType: 'QUESTION_EXPLAIN',
+                            contextRefId: q.questionId,
+                          })
+                        }
+                      >
+                        <Bot size={14} color="var(--accent)" />
+                        <span>Hỏi AI</span>
+                      </button>
+                    )}
 
                     {srcInfo.isTest ? (
                       <button

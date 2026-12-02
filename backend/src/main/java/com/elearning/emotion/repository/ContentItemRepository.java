@@ -4,6 +4,7 @@ import com.elearning.emotion.entity.ContentItem;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.util.Collection;
 import java.util.List;
 
 public interface ContentItemRepository extends JpaRepository<ContentItem, String> {
@@ -19,6 +20,10 @@ public interface ContentItemRepository extends JpaRepository<ContentItem, String
     /** Lay tat ca VOCAB_SET kem thong tin khoa hoc chi voi 1 cau JOIN FETCH duy nhat */
     @Query("SELECT ci FROM ContentItem ci JOIN FETCH ci.course c WHERE ci.type = 'VOCAB_SET' ORDER BY c.title ASC, ci.orderIndex ASC")
     List<ContentItem> findAllVocabSetsWithCourse();
+
+    /** Lay cac VOCAB_SET thuoc danh sach khoa hoc cho phep kem thong tin khoa hoc */
+    @Query("SELECT ci FROM ContentItem ci JOIN FETCH ci.course c WHERE ci.type = 'VOCAB_SET' AND c.id IN :courseIds ORDER BY c.title ASC, ci.orderIndex ASC")
+    List<ContentItem> findVocabSetsByCourseIdsWithCourse(@Param("courseIds") Collection<String> courseIds);
 
     long countByCourseId(String courseId);
     List<ContentItem> findByCourseId(String courseId);

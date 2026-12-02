@@ -2,6 +2,12 @@ import { useState, useEffect } from 'react'
 import { Outlet, Link, Navigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@auth/store/authStore.js'
 import ChatWidget from '@student/components/ChatWidget.jsx'
+import { useChatStore } from '@student/stores/useChatStore.js'
+import {
+  canRoleAccessChatbot,
+  canUseChatbotInLayout,
+  isTeacherWorkspaceRoute,
+} from '@student/utils/chatbotAccess.js'
 import Footer from '@shared/components/Footer.jsx'
 import NotificationBell from '@shared/components/NotificationBell.jsx'
 import RouteErrorBoundary from '@shared/components/RouteErrorBoundary.jsx'
@@ -34,11 +40,38 @@ export default function Layout() {
   const logout = useAuthStore((s) => s.logout)
   const location = useLocation()
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
+  const setChatOpen = useChatStore((s) => s.setOpen)
+  const resetChat = useChatStore((s) => s.reset)
+
+  const isLearnMode =
+    (location.pathname.includes('/learn') ||
+      location.pathname.startsWith('/content-items/') ||
+      location.pathname.includes('/content?') ||
+      location.pathname.startsWith('/tests/attempts/')) &&
+    !location.pathname.includes('/result')
+  const isAdminMode = location.pathname.startsWith('/admin') || location.pathname.startsWith('/dashboard/admin')
+  const isTeacherWorkspace = isTeacherWorkspaceRoute(user?.role, location.pathname, location.search)
+  const canChatRole = canRoleAccessChatbot(user)
+  const showChatWidget = canUseChatbotInLayout({
+    user,
+    pathname: location.pathname,
+    search: location.search,
+    isLearnMode,
+  })
 
   // Tự động đóng drawer khi đổi route
   useEffect(() => {
     setMobileDrawerOpen(false)
   }, [location.pathname, location.search])
+
+  // Xóa/đóng khung ChatBot AI khi đổi sang role không có quyền hoặc rời khu vực học viên
+  useEffect(() => {
+    if (!canChatRole) {
+      resetChat()
+    } else if (isTeacherWorkspace || isAdminMode) {
+      setChatOpen(false)
+    }
+  }, [canChatRole, isTeacherWorkspace, isAdminMode, resetChat, setChatOpen])
 
   // Chặn cuộn nền khi đang mở drawer trên mobile
   useEffect(() => {
@@ -55,18 +88,6 @@ export default function Layout() {
   if (!user) return <Navigate to="/login" replace />
 
   const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + '/')
-  const isLearnMode =
-    (location.pathname.includes('/learn') ||
-      location.pathname.startsWith('/content-items/') ||
-      location.pathname.includes('/content?') ||
-      location.pathname.startsWith('/tests/attempts/')) &&
-    !location.pathname.includes('/result')
-  const isAdminMode = location.pathname.startsWith('/admin')
-  const isTeacherWorkspace =
-    user?.role === 'TEACHER' &&
-    (location.pathname.startsWith('/dashboard/teacher') ||
-      location.pathname.startsWith('/teacher') ||
-      (location.pathname === '/profile' && location.search.includes('view=teacher')))
   const isStaff = user.role === 'ADMIN' || user.role === 'MODERATOR'
   const brandLink = isStaff ? '/admin' : user.role === 'TEACHER' && isTeacherWorkspace ? '/dashboard/teacher' : '/'
 
@@ -441,8 +462,8 @@ export default function Layout() {
         {/* Global Footer (hiển thị khi không ở trong chế độ học tập chuyên biệt hoặc quản trị) */}
         {!isLearnMode && !isAdminMode && <Footer />}
 
-        {/* Nút chat nổi: Hiển thị cho học viên, giảng viên và quản trị viên ngoài chế độ học tập */}
-        {!isLearnMode && <ChatWidget />}
+        {/* Nút chat nổi: Chỉ hiển thị cho Học viên và Giảng viên khi đang ở khu vực Học viên */}
+        {showChatWidget && <ChatWidget />}
       </div>
     </RealtimeProvider>
   )
