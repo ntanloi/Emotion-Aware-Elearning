@@ -34,7 +34,7 @@ const NAV_GROUPS = [
     roles: ['MODERATOR'],
     items: [
       { to: '/admin/courses', alsoActive: '/admin/moderation', icon: BookOpen, label: 'Khóa học', badge: 'courses', badgeColor: 'var(--c-danger, #ef4444)' },
-      { to: '/admin/lesson-alerts', icon: ShieldAlert, label: 'Điểm nghẽn cảm xúc' },
+      { to: '/admin/lesson-alerts', icon: ShieldAlert, label: 'Điểm nghẽn cảm xúc', badge: 'lessonAlerts', badgeColor: 'var(--c-danger, #ef4444)' },
       { to: '/admin/tests', icon: FileCheck, label: 'Duyệt đề thi' },
       { to: '/admin/reviews', icon: MessageSquare, label: 'Đánh giá & báo cáo', badge: 'reports', badgeColor: 'var(--c-warning, #f59e0b)' },
       { to: '/admin/teachers', icon: UserCheck, label: 'Duyệt giảng viên', badge: 'teachers', badgeColor: 'var(--c-warning, #f59e0b)' },
@@ -59,13 +59,13 @@ const NAV_GROUPS = [
 
 export default function AdminLayout() {
   const location = useLocation()
-  const { pendingCourses, pendingReports, pendingTeachers } = useAdminStats(60000)
+  const { pendingCourses, pendingReports, pendingTeachers, pendingLessonAlerts } = useAdminStats(60000)
   const role = useAuthStore((st) => st.user?.role)
   const isAdmin = role === 'ADMIN'
   const badges = isAdmin
     ? {}
-    : { courses: pendingCourses, reports: pendingReports, teachers: pendingTeachers }
-  const pendingTotal = isAdmin ? 0 : pendingCourses + pendingReports + pendingTeachers
+    : { courses: pendingCourses, lessonAlerts: pendingLessonAlerts, reports: pendingReports, teachers: pendingTeachers }
+  const pendingTotal = isAdmin ? 0 : pendingCourses + pendingLessonAlerts + pendingReports + pendingTeachers
   const menuTitle = isAdmin ? 'Menu Quản trị viên' : 'Menu Kiểm duyệt viên'
   const [sidebarOpen, setSidebarOpen] = useState(false)
 

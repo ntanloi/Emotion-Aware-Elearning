@@ -208,3 +208,59 @@ export function getEnrollActionState({ isEnrolled, course }) {
   const isFree = !course?.price || Number(course.price) <= 0
   return isFree ? 'ENROLL_FREE' : 'PAY_AND_ENROLL'
 }
+
+/**
+ * Phân tích URL video (trực tiếp MP4/Cloudinary, tương đối /uploads/..., Google Drive hoặc YouTube)
+ * để chọn chế độ phát phù hợp cho trình đối chiếu bản gốc/bản sửa của Kiểm duyệt viên.
+ */
+export function resolveTicketVideoPlayback(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') {
+    return { mode: 'empty', primaryUrl: '', fallbackUrl: '', externalUrl: '' }
+  }
+  const url = rawUrl.trim()
+  if (!url) {
+    return { mode: 'empty', primaryUrl: '', fallbackUrl: '', externalUrl: '' }
+  }
+
+  const ytMatch = url.match(
+    /(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/i
+  )
+  if (ytMatch && ytMatch[1]) {
+    return {
+      mode: 'iframe',
+      primaryUrl: `https://www.youtube-nocookie.com/embed/${ytMatch[1]}?rel=0`,
+      fallbackUrl: '',
+      externalUrl: url,
+    }
+  }
+
+  const drivePathMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i)
+  const driveParamMatch = !drivePathMatch && url.includes('drive.google.com')
+    ? url.match(/[?&]id=([a-zA-Z0-9_-]+)/i)
+    : null
+  const driveId = (drivePathMatch && drivePathMatch[1]) || (driveParamMatch && driveParamMatch[1]) || null
+  if (driveId) {
+    return {
+      mode: 'drive',
+      primaryUrl: `/drive-proxy/download?id=${driveId}&export=download`,
+      fallbackUrl: `https://drive.google.com/file/d/${driveId}/preview`,
+      externalUrl: url,
+    }
+  }
+
+  if (/player\.vimeo\.com\/video\//i.test(url) || /\/embed\//i.test(url)) {
+    return {
+      mode: 'iframe',
+      primaryUrl: url,
+      fallbackUrl: '',
+      externalUrl: url,
+    }
+  }
+
+  return {
+    mode: 'video',
+    primaryUrl: url,
+    fallbackUrl: '',
+    externalUrl: url,
+  }
+}

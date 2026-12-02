@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react'
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react'
 import {
   getAdminLessonAlerts,
   getAdminLessonAlertStats,
@@ -14,14 +14,18 @@ import * as adminApi from '@admin/api/admin.js'
 import AdminPageHeader from '@admin/components/ui/AdminPageHeader.jsx'
 import { useToast, useConfirm } from '@admin/context/AdminUIContext.jsx'
 import VideoEmotionTimelineModal from '@teacher/components/VideoEmotionTimelineModal.jsx'
+import RichTextViewer from '@shared/components/RichTextViewer.jsx'
+import { useRealtimeEvent, useRealtimeStatus } from '@shared/realtime/index.js'
+import { resolveMediaUrl } from '@config/media.js'
 import {
   getTicketStatusMeta,
   getCourseQualityBadgeMeta,
   getEscalationLabel,
   formatTimeSec,
   formatDeadlineCountdown,
+  resolveTicketVideoPlayback,
 } from '@shared/utils/lessonAlertTicketHelpers.js'
-import { formatVnDate, vnTime } from '@shared/utils/dateTime.js'
+import { formatVnDate, formatVnTime } from '@shared/utils/dateTime.js'
 import {
   ShieldAlert,
   Eye,
@@ -35,6 +39,7 @@ import {
   Ban,
   PlayCircle,
   Lock,
+  ExternalLink,
 } from 'lucide-react'
 
 const FILTER_TABS = [
@@ -80,9 +85,121 @@ function StatusPill({ status }) {
   )
 }
 
+function LessonVideoComparePlayer({ url, title, emptyLabel }) {
+  const resolvedUrl = useMemo(() => resolveMediaUrl(url), [url])
+  const playback = useMemo(() => resolveTicketVideoPlayback(resolvedUrl), [resolvedUrl])
+  const [driveFallback, setDriveFallback] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    setDriveFallback(false)
+    setLoadFailed(false)
+    setReloadKey(0)
+  }, [resolvedUrl])
+
+  if (playback.mode === 'empty') {
+    return <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{emptyLabel}</div>
+  }
+
+  const useIframe = playback.mode === 'iframe' || (playback.mode === 'drive' && driveFallback)
+  const iframeSrc = playback.mode === 'drive' ? playback.fallbackUrl : playback.primaryUrl
+
+  return (
+    <div>
+      {useIframe ? (
+        <iframe
+          key={`${iframeSrc}-${reloadKey}`}
+          src={iframeSrc}
+          title={title || 'Video bài giảng'}
+          style={{ width: '100%', height: 185, borderRadius: 6, border: 'none', background: '#000', display: 'block' }}
+          allow="autoplay; encrypted-media; fullscreen"
+          allowFullScreen
+        />
+      ) : loadFailed ? (
+        <div
+          style={{
+            minHeight: 130,
+            padding: 12,
+            borderRadius: 6,
+            background: '#0f172a',
+            color: '#e2e8f0',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            alignItems: 'center',
+            textAlign: 'center',
+            gap: 8,
+            fontSize: 12,
+          }}
+        >
+          <span>Không phát trực tiếp được video này trong khung nhúng.</span>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <a
+              href={playback.externalUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn sm primary"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}
+            >
+              <ExternalLink size={12} /> Mở video ở tab mới
+            </a>
+            <button
+              type="button"
+              className="btn sm secondary"
+              onClick={() => {
+                setLoadFailed(false)
+                setReloadKey((k) => k + 1)
+              }}
+            >
+              <RefreshCw size={12} /> Thử tải lại
+            </button>
+          </div>
+        </div>
+      ) : (
+        <video
+          key={`${playback.primaryUrl}-${reloadKey}`}
+          src={playback.primaryUrl}
+          controls
+          playsInline
+          preload="metadata"
+          style={{ width: '100%', maxHeight: 185, borderRadius: 6, background: '#000', display: 'block' }}
+          onError={(e) => {
+            // Nếu Cloudinary đang thử fallback URL gốc thì cho trình duyệt 1 lượt tải lại URL gốc trước khi báo lỗi
+            const el = e.currentTarget
+            if (el?.dataset?.cldFallback === '1' && !el.dataset.cldFailedAfterFallback) {
+              el.dataset.cldFailedAfterFallback = '1'
+              return
+            }
+            if (playback.mode === 'drive' && playback.fallbackUrl) {
+              setDriveFallback(true)
+            } else {
+              setLoadFailed(true)
+            }
+          }}
+        />
+      )}
+
+      {playback.externalUrl && (
+        <div style={{ marginTop: 4, textAlign: 'right' }}>
+          <a
+            href={playback.externalUrl}
+            target="_blank"
+            rel="noreferrer"
+            style={{ fontSize: 11, color: '#2563eb', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 3 }}
+          >
+            <ExternalLink size={11} /> Mở nguồn video
+          </a>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function AdminLessonAlertsPage() {
   const toast = useToast()
   const confirm = useConfirm()
+  const { isLive } = useRealtimeStatus()
 
   const [tickets, setTickets] = useState([])
   const [stats, setStats] = useState(null)
@@ -99,34 +216,115 @@ export default function AdminLessonAlertsPage() {
 
   const [timelineTicket, setTimelineTicket] = useState(null)
 
-  const loadAll = async (filterVal = statusFilter) => {
-    setLoading(true)
-    try {
-      const [listData, statsData] = await Promise.all([
-        getAdminLessonAlerts(filterVal),
-        getAdminLessonAlertStats(),
-      ])
-      const list = Array.isArray(listData) ? listData : []
-      setTickets(list)
-      setStats(statsData || null)
-      if (selectedId) {
-        const stillExists = list.some((t) => t.id === selectedId)
-        if (!stillExists) {
-          setSelectedId(null)
-          setDetail(null)
+  const statusFilterRef = useRef(statusFilter)
+  statusFilterRef.current = statusFilter
+  const selectedIdRef = useRef(selectedId)
+  selectedIdRef.current = selectedId
+  const requestSeqRef = useRef(0)
+
+  const loadAll = useCallback(
+    async (filterVal = statusFilterRef.current, { silent = false } = {}) => {
+      const seq = ++requestSeqRef.current
+      if (!silent) setLoading(true)
+      try {
+        const [listData, statsData] = await Promise.all([
+          getAdminLessonAlerts(filterVal),
+          getAdminLessonAlertStats(),
+        ])
+        if (seq !== requestSeqRef.current) return
+        const list = Array.isArray(listData) ? listData : []
+        setTickets(list)
+        setStats(statsData || null)
+        const activeSelected = selectedIdRef.current
+        if (activeSelected) {
+          const stillExists = list.some((t) => t.id === activeSelected)
+          if (!stillExists) {
+            setSelectedId(null)
+            setDetail(null)
+          }
         }
+      } catch (err) {
+        if (!silent) {
+          toast.error(err?.response?.data?.message || 'Không thể tải danh sách điểm nghẽn bài giảng')
+        }
+      } finally {
+        if (!silent && seq === requestSeqRef.current) setLoading(false)
       }
-    } catch (err) {
-      toast.error(err?.response?.data?.message || 'Không thể tải danh sách điểm nghẽn bài giảng')
-    } finally {
-      setLoading(false)
+    },
+    [toast]
+  )
+
+  const refreshDetailSilent = useCallback(async (ticketId) => {
+    if (!ticketId) return
+    try {
+      const d = await getAdminLessonAlertDetail(ticketId)
+      if (selectedIdRef.current === ticketId) {
+        setDetail(d)
+      }
+    } catch {
+      // Bỏ qua lỗi nền khi đồng bộ lại chi tiết
     }
-  }
+  }, [])
 
   useEffect(() => {
     loadAll(statusFilter)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter])
+  }, [statusFilter, loadAll])
+
+  // Realtime SSE: tự đồng bộ danh sách & chi tiết đang mở khi Giảng viên gửi sửa/kháng nghị hoặc Job đo lại chạy
+  useRealtimeEvent('lesson-alert-ticket', (payload) => {
+    const activeTicketId = selectedIdRef.current
+    loadAll(statusFilterRef.current, { silent: true })
+    if (activeTicketId && (!payload?.ticketId || payload.ticketId === activeTicketId)) {
+      refreshDetailSilent(activeTicketId)
+    }
+
+    const action = payload?.action
+    const titleSuffix = payload?.lessonTitle ? ` "${payload.lessonTitle}"` : ''
+    if (action === 'FIX_SUBMITTED') {
+      toast.info(`Giảng viên vừa nộp bản sửa cho bài${titleSuffix}.`)
+    } else if (action === 'APPEALED') {
+      toast.info(`Giảng viên vừa gửi kháng nghị cho bài${titleSuffix}.`)
+    } else if (action === 'CREATED') {
+      toast.info(`Phát hiện ticket điểm nghẽn mới cho bài${titleSuffix}.`)
+    } else if (action === 'AUTO_RESOLVED' || action === 'AUTO_REOPENED') {
+      toast.info(`Hệ thống vừa đo lại hiệu quả bản sửa bài${titleSuffix}.`)
+    }
+  })
+
+  // Đồng bộ bổ sung khi SSE nối lại sau mất mạng, khi quay lại tab hoặc polling dự phòng
+  const wasLiveRef = useRef(isLive)
+  useEffect(() => {
+    if (isLive && !wasLiveRef.current) {
+      loadAll(statusFilterRef.current, { silent: true })
+      if (selectedIdRef.current) refreshDetailSilent(selectedIdRef.current)
+    }
+    wasLiveRef.current = isLive
+  }, [isLive, loadAll, refreshDetailSilent])
+
+  useEffect(() => {
+    const syncWhenVisible = () => {
+      if (document.visibilityState === 'visible') {
+        loadAll(statusFilterRef.current, { silent: true })
+        if (selectedIdRef.current) refreshDetailSilent(selectedIdRef.current)
+      }
+    }
+    document.addEventListener('visibilitychange', syncWhenVisible)
+    window.addEventListener('focus', syncWhenVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', syncWhenVisible)
+      window.removeEventListener('focus', syncWhenVisible)
+    }
+  }, [loadAll, refreshDetailSilent])
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadAll(statusFilterRef.current, { silent: true })
+        if (selectedIdRef.current) refreshDetailSilent(selectedIdRef.current)
+      }
+    }, isLive ? 60000 : 15000)
+    return () => clearInterval(timer)
+  }, [isLive, loadAll, refreshDetailSilent])
 
   const handleOpenDetail = async (ticketId) => {
     setSelectedId(ticketId)
@@ -583,20 +781,25 @@ export default function AdminLessonAlertsPage() {
                     Các đoạn bối rối cao được gom trong ticket ({detail.segments?.length || 0} đoạn)
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {(detail.segments || []).map((seg, idx) => (
-                      <span
-                        key={idx}
-                        style={{
-                          fontSize: 11,
-                          padding: '3px 8px',
-                          borderRadius: 6,
-                          background: '#ffffff',
-                          border: '1px solid #fdba74',
-                        }}
-                      >
-                        {formatTimeSec(seg.startSec)} - {formatTimeSec(seg.endSec)} ({Math.round(Number(seg.confusedRatio || 0) * 100)}% • {seg.nStudents || 0} HV)
-                      </span>
-                    ))}
+                    {(detail.segments || []).map((seg, idx) => {
+                      const totalSeg = seg.totalStudents ?? seg.nStudents ?? 0
+                      const affSeg = seg.affectedStudents
+                      return (
+                        <span
+                          key={idx}
+                          style={{
+                            fontSize: 11,
+                            padding: '3px 8px',
+                            borderRadius: 6,
+                            background: '#ffffff',
+                            border: '1px solid #fdba74',
+                          }}
+                        >
+                          {formatTimeSec(seg.startSec)} - {formatTimeSec(seg.endSec)} ({Math.round(Number(seg.confusedRatio || 0) * 100)}% •{' '}
+                          {affSeg != null ? `${affSeg}/${totalSeg} HV` : `${totalSeg} HV`})
+                        </span>
+                      )
+                    })}
                   </div>
                 </div>
 
@@ -604,15 +807,11 @@ export default function AdminLessonAlertsPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div style={{ border: '1px solid var(--border, #e2e8f0)', borderRadius: 8, padding: 10 }}>
                     <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>Bản gốc lúc phát hiện</div>
-                    {detail.baselineVideoUrl ? (
-                      <video
-                        src={detail.baselineVideoUrl}
-                        controls
-                        style={{ width: '100%', maxHeight: 170, borderRadius: 6, background: '#000' }}
-                      />
-                    ) : (
-                      <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Không có video gốc</div>
-                    )}
+                    <LessonVideoComparePlayer
+                      url={detail.baselineVideoUrl}
+                      title={`Bản gốc - ${detail.lessonTitle || 'Bài giảng'}`}
+                      emptyLabel="Không có video gốc"
+                    />
                     <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 6 }}>
                       Bối rối ban đầu: <strong>{Math.round(Number(detail.baselineConfusedRatio || 0) * 100)}%</strong> (
                       {detail.baselineAffectedStudents}/{detail.baselineTotalStudents} HV)
@@ -625,10 +824,10 @@ export default function AdminLessonAlertsPage() {
                     {detail.fixSubmittedAt ? (
                       <>
                         {detail.fixVideoUrl ? (
-                          <video
-                            src={detail.fixVideoUrl}
-                            controls
-                            style={{ width: '100%', maxHeight: 170, borderRadius: 6, background: '#000' }}
+                          <LessonVideoComparePlayer
+                            url={detail.fixVideoUrl}
+                            title={`Bản sửa - ${detail.lessonTitle || 'Bài giảng'}`}
+                            emptyLabel="Cập nhật nội dung bổ trợ (giữ nguyên video gốc)"
                           />
                         ) : (
                           <div style={{ fontSize: 12, color: '#0369a1' }}>
@@ -636,7 +835,7 @@ export default function AdminLessonAlertsPage() {
                           </div>
                         )}
                         <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 6 }}>
-                          Nộp lúc: {vnTime(detail.fixSubmittedAt)} {formatVnDate(detail.fixSubmittedAt)}
+                          Nộp lúc: {formatVnTime(detail.fixSubmittedAt)} {formatVnDate(detail.fixSubmittedAt)}
                           {fixRevision && ` • Phiên bản #${fixRevision.versionNumber}`}
                         </div>
                         {detail.fixNote && (
@@ -652,11 +851,11 @@ export default function AdminLessonAlertsPage() {
                               padding: 8,
                               background: '#f8fafc',
                               borderRadius: 6,
-                              maxHeight: 100,
+                              maxHeight: 120,
                               overflowY: 'auto',
                             }}
                           >
-                            {detail.fixSupplementHtml}
+                            <RichTextViewer html={detail.fixSupplementHtml} />
                           </div>
                         )}
                       </>
@@ -803,7 +1002,7 @@ export default function AdminLessonAlertsPage() {
                           key={rev.id}
                           style={{ fontSize: 11, padding: '6px 8px', background: '#f8fafc', borderRadius: 6 }}
                         >
-                          <strong>v{rev.versionNumber}</strong> • {vnTime(rev.createdAt)} {formatVnDate(rev.createdAt)} —{' '}
+                          <strong>v{rev.versionNumber}</strong> • {formatVnTime(rev.createdAt)} {formatVnDate(rev.createdAt)} —{' '}
                           {rev.changeNote || 'Cập nhật bài học'}
                         </div>
                       ))}

@@ -122,6 +122,7 @@ public class LessonAlertRemeasureService {
                         newStudentCount, minRequired, newConfusedRatio * 100.0));
             }
             ticketRepository.save(ticket);
+            publishRemeasureRealtime(ticket, "REMEASURED");
             return new RemeasureOutcome(ticket.getStatus(), newStudentCount, newConfusedRatio, ticket.getRemeasureNote());
         }
 
@@ -155,7 +156,7 @@ public class LessonAlertRemeasureService {
                         "/dashboard/teacher?tab=emotions"
                 );
             }
-            realtimePublisher.publishToRole("MODERATOR", "lesson-alert-ticket", Map.of("ticketId", ticket.getId()));
+            publishRemeasureRealtime(ticket, "AUTO_RESOLVED");
             return new RemeasureOutcome("RESOLVED", newStudentCount, newConfusedRatio, ticket.getRemeasureNote());
         } else {
             ticket.setStatus("REOPENED");
@@ -178,14 +179,29 @@ public class LessonAlertRemeasureService {
                         "/dashboard/teacher?tab=emotions"
                 );
             }
-            realtimePublisher.publishToRole("MODERATOR", "lesson-alert-ticket", Map.of("ticketId", ticket.getId()));
+            publishRemeasureRealtime(ticket, "AUTO_REOPENED");
             return new RemeasureOutcome("REOPENED", newStudentCount, newConfusedRatio, ticket.getRemeasureNote());
         }
     }
 
     private void notifyModeratorsForManualDecision(LessonAlertTicket ticket) {
-        realtimePublisher.publishToRole("MODERATOR", "lesson-alert-ticket",
-                Map.of("ticketId", ticket.getId(), "needsManualDecision", true));
+        publishRemeasureRealtime(ticket, "NEEDS_MANUAL_DECISION");
+    }
+
+    private void publishRemeasureRealtime(LessonAlertTicket ticket, String action) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("ticketId", ticket.getId());
+        payload.put("action", action);
+        payload.put("status", ticket.getStatus());
+        if (ticket.getContentItem() != null) {
+            payload.put("contentItemId", ticket.getContentItem().getId());
+            payload.put("lessonTitle", ticket.getContentItem().getTitle());
+        }
+        realtimePublisher.publishToModerationStaff("lesson-alert-ticket", payload);
+        realtimePublisher.publishToModerationStaff("admin-stats", Map.of("reason", action, "ticketId", ticket.getId()));
+        if (ticket.getTeacher() != null) {
+            realtimePublisher.publishToUser(ticket.getTeacher().getId(), "lesson-alert-ticket", payload);
+        }
     }
 
     private void closeLinkedAlerts(String ticketId, String status) {
