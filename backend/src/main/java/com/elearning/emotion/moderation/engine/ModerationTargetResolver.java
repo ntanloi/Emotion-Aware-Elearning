@@ -334,4 +334,44 @@ public final class ModerationTargetResolver {
         }
         return secItems.get(0);
     }
+
+    public String buildTeacherJumpTo(String ruleId, ResolvedIssueTarget target) {
+        if (target == null) {
+            return courseId != null ? "/teacher/courses/" + courseId + "/content" : "/teacher/courses";
+        }
+        if (target.contentItemId() != null) {
+            StringBuilder url = new StringBuilder("/teacher/content-items/").append(target.contentItemId());
+            List<String> params = new ArrayList<>();
+            if (ruleId != null && !ruleId.isBlank()) {
+                params.add("focusRule=" + ruleId.trim());
+            }
+            if (target.anchorType() != null && target.anchorId() != null
+                    && ("VOCAB_WORD".equals(target.anchorType())
+                    || "QUESTION".equals(target.anchorType())
+                    || "PASSAGE".equals(target.anchorType()))) {
+                params.add("anchorType=" + target.anchorType());
+                params.add("anchorId=" + target.anchorId());
+            }
+            if (!params.isEmpty()) {
+                url.append("?").append(String.join("&", params));
+            }
+            return url.toString();
+        }
+        if ("COURSE".equals(target.anchorType())) {
+            if ("STR-05".equalsIgnoreCase(ruleId)) {
+                return "/teacher/courses/" + courseId + "/content";
+            }
+            return ruleId != null && !ruleId.isBlank()
+                    ? "/teacher/courses/" + courseId + "/edit?focusRule=" + ruleId.trim()
+                    : "/teacher/courses/" + courseId + "/edit";
+        }
+        if ("GROUP".equals(target.anchorType()) && target.anchorId() != null) {
+            String sec = target.sectionCode() != null ? "section=" + target.sectionCode() + "&" : "";
+            return "/teacher/courses/" + courseId + "/content?" + sec + "group=" + target.anchorId();
+        }
+        if (target.sectionCode() != null && !target.sectionCode().isBlank()) {
+            return "/teacher/courses/" + courseId + "/content?section=" + target.sectionCode();
+        }
+        return "/teacher/courses/" + courseId + "/content";
+    }
 }
