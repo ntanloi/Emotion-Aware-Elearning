@@ -20,7 +20,3 @@ export const rejectTest = (id, reason) =>
 export const hideTest = (id, reason) =>
   apiClient.post(`/admin/tests/${id}/hide`, { reason }).then((r) => r.data)
 
-/** Khởi tạo bộ 5 đề thi mẫu Hệ thống chuẩn ETS TOEIC */
-export const seedSampleTests = () =>
-  apiClient.post('/admin/tests/seed-samples').then((r) => r.data)
-

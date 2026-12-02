@@ -110,7 +110,6 @@ export default function TeacherDashboardPage() {
   // H2: Quản lý cảnh báo điểm nghẽn bài giảng (Segment Alerts)
   const [alerts, setAlerts] = useState([])
   const [timelineInitialSec, setTimelineInitialSec] = useState(null)
-  const [seedingAlerts, setSeedingAlerts] = useState(false)
   const [testStats, setTestStats] = useState(null)
 
   const loadAlerts = async () => {
@@ -151,21 +150,6 @@ export default function TeacherDashboardPage() {
     setSelectedTimelineLesson({ id: alert.contentItemId, title: alert.lessonTitle })
     setTimelineInitialSec(alert.startSec)
     setTimelineModalOpen(true)
-  }
-
-  const handleSeedDemoAlerts = async (studentCount) => {
-    try {
-      setSeedingAlerts(true)
-      const res = await alertsApi.seedDemoAlerts(null, studentCount)
-      toast.success(res.message || 'Thao tác thành công!')
-      loadAlerts()
-      teacherTestsApi.getTeacherTestStats().then(setTestStats).catch(() => {})
-      loadDashboard()
-    } catch (err) {
-      toast.error(err.response?.data?.message || err.response?.data?.error || 'Lỗi khi tạo dữ liệu demo')
-    } finally {
-      setSeedingAlerts(false)
-    }
   }
 
   const handleOpenTimeline = (lessonId, lessonTitle) => {

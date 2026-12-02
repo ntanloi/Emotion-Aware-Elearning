@@ -35,7 +35,7 @@ public class PlatformQualityFundEntry {
 
     @Column(name = "shadow_mode", nullable = false)
     @Builder.Default
-    private Boolean shadowMode = true;
+    private Boolean shadowMode = false;
 
     @Column(length = 500)
     private String note;

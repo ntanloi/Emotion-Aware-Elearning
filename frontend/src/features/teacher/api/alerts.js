@@ -41,13 +41,3 @@ export async function triggerAlertScan() {
   const res = await api.post('/teacher/alerts/scan')
   return res.data
 }
-
-/**
- * Sinh dữ liệu mẫu test cảnh báo (Demo KLTN)
- */
-export async function seedDemoAlerts(contentItemId, studentCount = 20) {
-  const params = { studentCount }
-  if (contentItemId) params.contentItemId = contentItemId
-  const res = await api.post('/teacher/alerts/demo-seed', null, { params })
-  return res.data
-}
