@@ -105,6 +105,7 @@ public class TeacherItemAuditService {
                             .anchorId(resolved.anchorId())
                             .targetTitle(resolved.targetTitle() != null ? resolved.targetTitle() : item.getTitle())
                             .sectionCode(resolved.sectionCode() != null ? resolved.sectionCode() : item.getSectionCode())
+                            .anchorLabel(resolved.anchorLabel())
                             .build();
                 })
                 .toList();

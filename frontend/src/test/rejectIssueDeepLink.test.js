@@ -69,6 +69,7 @@ test('resolveIssueJumpTarget deep-links structured VOCAB_WORD issues (VOC-13, VO
       anchorType: 'VOCAB_WORD',
       anchorId: 'word-airport',
       targetTitle: 'Từ vựng: Flashcard (Nhóm 2)',
+      anchorLabel: 'Từ: "airport"',
       sectionCode: 'VOCAB',
       message: "Phiên âm IPA 'n' cho từ 'airport' có dấu hiệu bất thường hoặc không tương thích với từ điển phát âm chuẩn (CMUdict).",
     },
@@ -77,7 +78,7 @@ test('resolveIssueJumpTarget deep-links structured VOCAB_WORD issues (VOC-13, VO
   )
 
   assert.equal(voc13.targetType, 'ITEM')
-  assert.equal(voc13.jumpLabel, 'Sửa bài: "Từ vựng: Flashcard (Nhóm 2)"')
+  assert.equal(voc13.jumpLabel, 'Sửa bài: "Từ vựng: Flashcard (Nhóm 2)" / Từ: "airport"')
   assert.equal(
     voc13.jumpTo,
     '/teacher/content-items/item-vocab-2?focusRule=VOC-13&anchorType=VOCAB_WORD&anchorId=word-airport'
@@ -99,6 +100,7 @@ test('resolveIssueJumpTarget deep-links structured VOCAB_WORD issues (VOC-13, VO
   )
 
   assert.equal(voc04.targetType, 'ITEM')
+  assert.equal(voc04.jumpLabel, 'Sửa bài: "Từ vựng: Flashcard (Nhóm 2)" / Từ: "airport"')
   assert.equal(
     voc04.jumpTo,
     '/teacher/content-items/item-vocab-2?focusRule=VOC-04&anchorType=VOCAB_WORD&anchorId=word-airport'
@@ -115,10 +117,12 @@ test('resolveIssueJumpTarget fallback text parsing enters VOCAB_SET with focusWo
 
   const t1 = resolveIssueJumpTarget(parsed.issues[0], 'course-1', multiSetItems)
   assert.equal(t1.targetType, 'ITEM')
+  assert.equal(t1.jumpLabel, 'Sửa bài: "Từ vựng: Flashcard (Nhóm 1)" / Từ: "airport"')
   assert.equal(t1.jumpTo, '/teacher/content-items/item-vocab-1?focusRule=VOC-13&focusWord=airport')
 
   const t2 = resolveIssueJumpTarget(parsed.issues[1], 'course-1', multiSetItems)
   assert.equal(t2.targetType, 'ITEM')
+  assert.equal(t2.jumpLabel, 'Sửa bài: "Từ vựng: Flashcard (Nhóm 1)" / Từ: "airport"')
   assert.equal(t2.jumpTo, '/teacher/content-items/item-vocab-1?focusRule=VOC-04&focusWord=airport')
 })
 
@@ -131,11 +135,13 @@ test('resolveIssueJumpTarget deep-links QUESTION, PASSAGE, DICTATION, VIDEO, GRA
       contentItemId: 'item-practice-1',
       anchorType: 'QUESTION',
       anchorId: 'q-99',
+      anchorLabel: 'Câu #3',
       message: 'Câu hỏi chưa có đáp án đúng.',
     },
     'course-1',
     multiSetItems
   )
+  assert.equal(qTarget.jumpLabel, 'Sửa bài: "Luyện tập Part 1" / Câu #3')
   assert.equal(
     qTarget.jumpTo,
     '/teacher/content-items/item-practice-1?focusRule=CM-01&anchorType=QUESTION&anchorId=q-99'
@@ -149,11 +155,13 @@ test('resolveIssueJumpTarget deep-links QUESTION, PASSAGE, DICTATION, VIDEO, GRA
       contentItemId: 'item-practice-3',
       anchorType: 'PASSAGE',
       anchorId: 'p-12',
+      anchorLabel: 'Đoạn văn #1',
       message: 'Đoạn hội thoại Part 3 thiếu transcript.',
     },
     'course-1',
     multiSetItems
   )
+  assert.equal(pTarget.jumpLabel, 'Sửa bài: "Hội thoại Part 3" / Đoạn văn #1')
   assert.equal(
     pTarget.jumpTo,
     '/teacher/content-items/item-practice-3?focusRule=P3-01&anchorType=PASSAGE&anchorId=p-12'
@@ -167,11 +175,13 @@ test('resolveIssueJumpTarget deep-links QUESTION, PASSAGE, DICTATION, VIDEO, GRA
       contentItemId: 'item-dictation-1',
       anchorType: 'QUESTION',
       anchorId: 'dq-7',
+      anchorLabel: 'Câu #2 ("airport")',
       message: 'Câu chính tả thiếu file audio.',
     },
     'course-1',
     multiSetItems
   )
+  assert.equal(dicTarget.jumpLabel, 'Sửa bài: "Chính tả Unit 1" / Câu #2 ("airport")')
   assert.equal(
     dicTarget.jumpTo,
     '/teacher/content-items/item-dictation-1?focusRule=DIC-01&anchorType=QUESTION&anchorId=dq-7'
@@ -190,6 +200,7 @@ test('resolveIssueJumpTarget deep-links QUESTION, PASSAGE, DICTATION, VIDEO, GRA
     'course-1',
     multiSetItems
   )
+  assert.equal(grmTarget.jumpLabel, 'Sửa bài: "Thì hiện tại đơn" / Nội dung lý thuyết')
   assert.equal(
     grmTarget.jumpTo,
     '/teacher/content-items/item-grammar-1?focusRule=GRM-02'
@@ -202,12 +213,14 @@ test('resolveIssueJumpTarget deep-links QUESTION, PASSAGE, DICTATION, VIDEO, GRA
       targetId: 'grp-empty',
       sectionCode: 'PART2',
       targetTitle: 'Nhóm trống Part 2',
+      anchorLabel: 'Nhóm: "Nhóm trống Part 2"',
       message: "Nhóm hoạt động 'Nhóm trống Part 2' đang để trống.",
     },
     'course-1',
     multiSetItems
   )
   assert.equal(grpTarget.targetType, 'GROUP')
+  assert.equal(grpTarget.jumpLabel, 'Mục PART2 / Nhóm: "Nhóm trống Part 2"')
   assert.equal(grpTarget.jumpTo, '/teacher/courses/course-1/content?section=PART2&group=grp-empty')
 
   const txt04Target = resolveIssueJumpTarget(
@@ -223,6 +236,7 @@ test('resolveIssueJumpTarget deep-links QUESTION, PASSAGE, DICTATION, VIDEO, GRA
     multiSetItems
   )
   assert.equal(txt04Target.targetType, 'COURSE_SETTINGS')
+  assert.equal(txt04Target.jumpLabel, 'Cài đặt khóa học / Mô tả khóa học')
   assert.equal(txt04Target.jumpTo, '/teacher/courses/course-1/edit?focusRule=TXT-04&focusField=description')
   assert.equal(extractCourseFocusField('STR-03', 'Thiếu ảnh bìa'), 'cover')
 })

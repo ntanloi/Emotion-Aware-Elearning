@@ -87,7 +87,8 @@ public class TeacherModerationFeedbackService {
                     resolved.anchorType(),
                     resolved.anchorId(),
                     resolved.targetTitle(),
-                    resolved.sectionCode()
+                    resolved.sectionCode(),
+                    resolved.anchorLabel()
             );
 
             // Bảo mật: không lộ tên khóa học nguồn của DUP-02 cho giảng viên

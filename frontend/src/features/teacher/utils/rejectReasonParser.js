@@ -217,6 +217,61 @@ export function parseRejectReason(rawText) {
 
 const SUB_ITEM_ANCHOR_TYPES = new Set(['VOCAB_WORD', 'QUESTION', 'PASSAGE'])
 
+const COURSE_FIELD_LABELS = {
+  title: 'Tên khóa học',
+  description: 'Mô tả khóa học',
+  cover: 'Ảnh bìa khóa học',
+  price: 'Học phí khóa học',
+  profile: 'Định dạng khóa học',
+}
+
+function formatSubTargetLabel(issue, matchedItem = null) {
+  if (issue?.anchorLabel && String(issue.anchorLabel).trim()) {
+    return String(issue.anchorLabel).trim()
+  }
+
+  const focusWord = extractFocusWord(issue)
+  if (focusWord) {
+    return `Từ: "${focusWord}"`
+  }
+
+  const upperAnchor = (issue?.anchorType || issue?.targetType || '').trim().toUpperCase()
+  const upperRule = (issue?.ruleId || '').trim().toUpperCase()
+  const itemType = (matchedItem?.type || '').toUpperCase()
+  const msg = issue?.message || ''
+
+  if (upperAnchor === 'QUESTION') return 'Câu hỏi cần sửa'
+  if (upperAnchor === 'PASSAGE') return 'Đoạn văn cần sửa'
+  if (upperAnchor === 'VOCAB_WORD') return 'Từ vựng cần sửa'
+
+  if (
+    ['STR-06', 'STR-12', 'MED-03', 'MED-04'].includes(upperRule) ||
+    (itemType === 'VIDEO_LECTURE' && /video|thời lượng/i.test(msg))
+  ) {
+    return 'Video bài giảng'
+  }
+  if (upperRule === 'VOC-15') return 'Số lượng từ vựng'
+  if (['STR-07', 'STR-13', 'CM-05', 'CM-06', 'CM-07'].includes(upperRule)) return 'Bộ câu hỏi'
+  if (upperRule === 'STR-11') return 'Bộ câu chính tả'
+  if (
+    itemType === 'GRAMMAR_ARTICLE' ||
+    itemType === 'VIDEO_LECTURE' ||
+    ['STR-10', 'AI-04', 'AI-06', 'DUP-05'].includes(upperRule) ||
+    upperRule.startsWith('GRM-') ||
+    upperRule.startsWith('TXT-')
+  ) {
+    return 'Nội dung lý thuyết'
+  }
+  return null
+}
+
+function formatItemJumpLabel(title, subLabel) {
+  if (title && subLabel) return `Sửa bài: "${title}" / ${subLabel}`
+  if (title) return `Sửa bài: "${title}"`
+  if (subLabel) return `Sửa bài / ${subLabel}`
+  return 'Đến bài học cần sửa'
+}
+
 export function extractCourseFocusField(ruleId = '', message = '') {
   const upperRule = (ruleId || '').toUpperCase()
   const msg = message || ''
@@ -304,6 +359,7 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
   if (issue.contentItemId) {
     const matched = contentItems.find((it) => it.id === issue.contentItemId)
     const title = matched?.title || issue.targetTitle
+    const subLabel = formatSubTargetLabel(issue, matched)
     const resolvedAnchorType = SUB_ITEM_ANCHOR_TYPES.has(upperAnchorType)
       ? upperAnchorType
       : SUB_ITEM_ANCHOR_TYPES.has(upperTargetType)
@@ -312,11 +368,12 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
     const resolvedAnchorId = issue.anchorId || (SUB_ITEM_ANCHOR_TYPES.has(resolvedAnchorType) ? issue.targetId : null)
     return {
       jumpTo: buildTeacherItemJumpUrl(issue.contentItemId, issue),
-      jumpLabel: title ? `Sửa bài: "${title}"` : 'Đến bài học cần sửa',
+      jumpLabel: formatItemJumpLabel(title, subLabel),
       targetType: 'ITEM',
       targetTitle: title,
       anchorType: resolvedAnchorType,
       anchorId: resolvedAnchorId ? String(resolvedAnchorId) : null,
+      anchorLabel: subLabel,
     }
   }
 
@@ -324,13 +381,15 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
   if (issue.targetId && upperTargetType === 'ITEM') {
     const item = contentItems.find((it) => it.id === issue.targetId)
     const title = item?.title || issue.targetTitle
+    const subLabel = formatSubTargetLabel(issue, item)
     return {
       jumpTo: buildTeacherItemJumpUrl(issue.targetId, issue),
-      jumpLabel: title ? `Sửa bài: "${title}"` : 'Đến bài học cần sửa',
+      jumpLabel: formatItemJumpLabel(title, subLabel),
       targetType: 'ITEM',
       targetTitle: title,
       anchorType: 'ITEM',
       anchorId: String(issue.targetId),
+      anchorLabel: subLabel,
     }
   }
 
@@ -341,9 +400,10 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
     const params = new URLSearchParams()
     if (secCode) params.set('section', secCode.toUpperCase())
     params.set('group', String(issue.targetId))
+    const groupText = issue.anchorLabel || (issue.targetTitle ? `Nhóm: "${issue.targetTitle}"` : 'Nhóm hoạt động')
     return {
       jumpTo: `/teacher/courses/${courseId}/content?${params.toString()}`,
-      jumpLabel: issue.targetTitle ? `Đến nhóm: "${issue.targetTitle}"` : 'Đến nhóm hoạt động cần sửa',
+      jumpLabel: secCode ? `Mục ${secCode.toUpperCase()} / ${groupText}` : `Đến ${groupText.toLowerCase()}`,
       targetType: 'GROUP',
       anchorType: 'GROUP',
       anchorId: String(issue.targetId),
@@ -360,11 +420,13 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
         (it) => it.title && it.title.trim().toLowerCase() === title.toLowerCase()
       )
       if (matched) {
+        const subLabel = formatSubTargetLabel(issue, matched)
         return {
           jumpTo: buildTeacherItemJumpUrl(matched.id, issue),
-          jumpLabel: `Sửa bài: "${matched.title}"`,
+          jumpLabel: formatItemJumpLabel(matched.title, subLabel),
           targetType: 'ITEM',
           targetTitle: matched.title,
+          anchorLabel: subLabel,
         }
       }
     }
@@ -397,10 +459,12 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
     if (issue.ruleId) params.set('focusRule', issue.ruleId)
     if (focusField) params.set('focusField', focusField)
     const q = params.toString()
+    const fieldLabel = issue.anchorLabel || (focusField ? COURSE_FIELD_LABELS[focusField] : null)
     return {
       jumpTo: `/teacher/courses/${courseId}/edit${q ? `?${q}` : ''}`,
-      jumpLabel: 'Cài đặt khóa học',
+      jumpLabel: fieldLabel ? `Cài đặt khóa học / ${fieldLabel}` : 'Cài đặt khóa học',
       targetType: 'COURSE_SETTINGS',
+      anchorLabel: fieldLabel,
     }
   }
 
@@ -527,11 +591,13 @@ function resolveSectionItemTarget(sectionCode, issue, contentItems = []) {
       ? 'STR-12'
       : '')
 
+  const subLabel = formatSubTargetLabel(issue, chosen)
   return {
     jumpTo: buildTeacherItemJumpUrl(chosen.id, issue, resolvedRule),
-    jumpLabel: chosen.title ? `Sửa bài: "${chosen.title}"` : 'Đến bài học cần sửa',
+    jumpLabel: formatItemJumpLabel(chosen.title, subLabel),
     targetType: 'ITEM',
     targetTitle: chosen.title,
+    anchorLabel: subLabel,
   }
 }
 

@@ -145,7 +145,8 @@ public class AdminModerationService {
                     resolved.anchorType(),
                     resolved.anchorId(),
                     resolved.targetTitle(),
-                    resolved.sectionCode()
+                    resolved.sectionCode(),
+                    resolved.anchorLabel()
             ));
         }
 

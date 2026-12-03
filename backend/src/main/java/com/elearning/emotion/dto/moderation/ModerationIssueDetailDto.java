@@ -29,12 +29,13 @@ public class ModerationIssueDetailDto {
     private String anchorId;
     private String targetTitle;
     private String sectionCode;
+    private String anchorLabel;
 
     // Quyết định hiện tại của Admin nếu đã có
     private ModerationDecisionDto decision;
 
     public static ModerationIssueDetailDto from(ModerationIssue issue, ModerationDecisionDto decision, String jumpTo) {
-        return from(issue, decision, jumpTo, null, null, null, null, null);
+        return from(issue, decision, jumpTo, null, null, null, null, null, null);
     }
 
     public static ModerationIssueDetailDto from(
@@ -45,7 +46,7 @@ public class ModerationIssueDetailDto {
             String anchorType,
             String anchorId,
             String targetTitle) {
-        return from(issue, decision, jumpTo, contentItemId, anchorType, anchorId, targetTitle, null);
+        return from(issue, decision, jumpTo, contentItemId, anchorType, anchorId, targetTitle, null, null);
     }
 
     public static ModerationIssueDetailDto from(
@@ -57,6 +58,19 @@ public class ModerationIssueDetailDto {
             String anchorId,
             String targetTitle,
             String sectionCode) {
+        return from(issue, decision, jumpTo, contentItemId, anchorType, anchorId, targetTitle, sectionCode, null);
+    }
+
+    public static ModerationIssueDetailDto from(
+            ModerationIssue issue,
+            ModerationDecisionDto decision,
+            String jumpTo,
+            String contentItemId,
+            String anchorType,
+            String anchorId,
+            String targetTitle,
+            String sectionCode,
+            String anchorLabel) {
         return ModerationIssueDetailDto.builder()
                 .id(issue.getId())
                 .issueKey(issue.getIssueKey())
@@ -76,6 +90,7 @@ public class ModerationIssueDetailDto {
                 .anchorId(anchorId)
                 .targetTitle(targetTitle)
                 .sectionCode(sectionCode)
+                .anchorLabel(anchorLabel)
                 .decision(decision)
                 .build();
     }
