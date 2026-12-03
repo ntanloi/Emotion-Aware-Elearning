@@ -6,6 +6,8 @@ import com.elearning.emotion.dto.moderation.ModerationDecisionRequest;
 import com.elearning.emotion.dto.moderation.ModerationIssueDetailDto;
 import com.elearning.emotion.entity.*;
 import com.elearning.emotion.moderation.engine.ModerationContextBuilder;
+import com.elearning.emotion.moderation.engine.ModerationTargetResolver;
+import com.elearning.emotion.moderation.engine.ModerationTargetResolver.ResolvedIssueTarget;
 import com.elearning.emotion.moderation.model.ModerationContext;
 import com.elearning.emotion.repository.*;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -103,7 +105,7 @@ public class AdminModerationService {
         ModerationContext modCtx = (!entityIssues.isEmpty() && moderationContextBuilder != null)
                 ? moderationContextBuilder.buildContext(course)
                 : null;
-        TargetLookupIndex targetLookup = TargetLookupIndex.from(course, modCtx);
+        ModerationTargetResolver targetLookup = ModerationTargetResolver.from(course, modCtx);
 
         int blockers = 0;
         int errors = 0;
@@ -142,7 +144,8 @@ public class AdminModerationService {
                     resolved.contentItemId(),
                     resolved.anchorType(),
                     resolved.anchorId(),
-                    resolved.targetTitle()
+                    resolved.targetTitle(),
+                    resolved.sectionCode()
             ));
         }
 
@@ -307,228 +310,5 @@ public class AdminModerationService {
         newRun = moderationRunRepository.save(newRun);
         moderationAnalysisService.runAnalysisAfterCommit(course.getId(), newRun.getId());
         return getCourseModerationReport(courseId);
-    }
-
-    private record ResolvedIssueTarget(
-            String contentItemId,
-            String anchorType,
-            String anchorId,
-            String targetTitle
-    ) {}
-
-    private static final class TargetLookupIndex {
-        private final String courseId;
-        private final Map<String, ContentItem> itemById = new HashMap<>();
-        private final Map<String, Question> questionById = new HashMap<>();
-        private final Map<String, Passage> passageById = new HashMap<>();
-        private final Map<String, ContentItem> vocabItemByWordId = new HashMap<>();
-        private final Map<String, ResolvedIssueTarget> mediaLocations = new HashMap<>();
-        private final Map<String, ContentItem> firstItemByGroupId = new HashMap<>();
-        private final Map<String, List<ContentItem>> itemsBySectionCode = new HashMap<>();
-
-        private TargetLookupIndex(String courseId) {
-            this.courseId = courseId;
-        }
-
-        static TargetLookupIndex from(Course course, ModerationContext modCtx) {
-            String cid = course != null ? course.getId() : null;
-            TargetLookupIndex idx = new TargetLookupIndex(cid);
-            if (modCtx == null) {
-                return idx;
-            }
-
-            if (modCtx.getCourse() != null && modCtx.getCourse().getCoverMedia() != null
-                    && modCtx.getCourse().getCoverMedia().getId() != null) {
-                idx.mediaLocations.putIfAbsent(
-                        modCtx.getCourse().getCoverMedia().getId(),
-                        new ResolvedIssueTarget(null, "COURSE", cid, "Thông tin chung khóa học")
-                );
-            }
-
-            if (modCtx.getItems() != null) {
-                for (ContentItem item : modCtx.getItems()) {
-                    if (item == null || item.getId() == null) continue;
-                    idx.itemById.put(item.getId(), item);
-
-                    if (item.getSectionCode() != null && !item.getSectionCode().isBlank()) {
-                        idx.itemsBySectionCode
-                                .computeIfAbsent(item.getSectionCode().toUpperCase(), k -> new ArrayList<>())
-                                .add(item);
-                    }
-                    if (item.getGroup() != null && item.getGroup().getId() != null) {
-                        idx.firstItemByGroupId.putIfAbsent(item.getGroup().getId(), item);
-                    }
-                    if (item.getVideoMedia() != null && item.getVideoMedia().getId() != null) {
-                        idx.mediaLocations.putIfAbsent(
-                                item.getVideoMedia().getId(),
-                                new ResolvedIssueTarget(item.getId(), "ITEM", item.getId(), item.getTitle())
-                        );
-                    }
-                }
-            }
-
-            if (modCtx.getPassages() != null) {
-                for (Passage p : modCtx.getPassages()) {
-                    if (p == null || p.getId() == null) continue;
-                    idx.passageById.put(p.getId(), p);
-                    ContentItem ci = p.getContentItem();
-                    String ciId = ci != null ? ci.getId() : null;
-                    String ciTitle = ci != null ? ci.getTitle() : null;
-                    if (ciId != null) {
-                        ResolvedIssueTarget target = new ResolvedIssueTarget(ciId, "PASSAGE", p.getId(), ciTitle);
-                        if (p.getAudio() != null && p.getAudio().getId() != null) {
-                            idx.mediaLocations.putIfAbsent(p.getAudio().getId(), target);
-                        }
-                        if (p.getImage() != null && p.getImage().getId() != null) {
-                            idx.mediaLocations.putIfAbsent(p.getImage().getId(), target);
-                        }
-                    }
-                }
-            }
-
-            if (modCtx.getQuestions() != null) {
-                for (Question q : modCtx.getQuestions()) {
-                    if (q == null || q.getId() == null) continue;
-                    idx.questionById.put(q.getId(), q);
-                    ContentItem ci = q.getContentItem();
-                    String ciId = ci != null ? ci.getId() : null;
-                    String ciTitle = ci != null ? ci.getTitle() : null;
-                    if (ciId != null) {
-                        ResolvedIssueTarget target = new ResolvedIssueTarget(ciId, "QUESTION", q.getId(), ciTitle);
-                        if (q.getAudio() != null && q.getAudio().getId() != null) {
-                            idx.mediaLocations.putIfAbsent(q.getAudio().getId(), target);
-                        }
-                        if (q.getImage() != null && q.getImage().getId() != null) {
-                            idx.mediaLocations.putIfAbsent(q.getImage().getId(), target);
-                        }
-                    }
-                }
-            }
-
-            if (modCtx.getVocabSetItems() != null) {
-                for (VocabSetItem vsi : modCtx.getVocabSetItems()) {
-                    if (vsi == null || vsi.getWord() == null || vsi.getWord().getId() == null) continue;
-                    if (vsi.getContentItem() != null && vsi.getContentItem().getId() != null) {
-                        idx.vocabItemByWordId.putIfAbsent(vsi.getWord().getId(), vsi.getContentItem());
-                    }
-                }
-            }
-
-            if (modCtx.getVocabWords() != null) {
-                for (VocabWord w : modCtx.getVocabWords()) {
-                    if (w == null || w.getId() == null) continue;
-                    ContentItem ci = idx.vocabItemByWordId.get(w.getId());
-                    if (ci != null) {
-                        ResolvedIssueTarget target = new ResolvedIssueTarget(ci.getId(), "VOCAB_WORD", w.getId(), ci.getTitle());
-                        if (w.getImage() != null && w.getImage().getId() != null) {
-                            idx.mediaLocations.putIfAbsent(w.getImage().getId(), target);
-                        }
-                        if (w.getAudioUk() != null && w.getAudioUk().getId() != null) {
-                            idx.mediaLocations.putIfAbsent(w.getAudioUk().getId(), target);
-                        }
-                        if (w.getAudioUs() != null && w.getAudioUs().getId() != null) {
-                            idx.mediaLocations.putIfAbsent(w.getAudioUs().getId(), target);
-                        }
-                    }
-                }
-            }
-
-            if (modCtx.getVocabExamples() != null) {
-                for (VocabExample ex : modCtx.getVocabExamples()) {
-                    if (ex == null || ex.getWord() == null || ex.getAudio() == null || ex.getAudio().getId() == null) {
-                        continue;
-                    }
-                    ContentItem ci = idx.vocabItemByWordId.get(ex.getWord().getId());
-                    if (ci != null) {
-                        idx.mediaLocations.putIfAbsent(
-                                ex.getAudio().getId(),
-                                new ResolvedIssueTarget(ci.getId(), "VOCAB_WORD", ex.getWord().getId(), ci.getTitle())
-                        );
-                    }
-                }
-            }
-
-            return idx;
-        }
-
-        ResolvedIssueTarget resolve(ModerationIssue mi) {
-            if (mi == null) {
-                return new ResolvedIssueTarget(null, null, null, null);
-            }
-            String targetType = mi.getTargetType() != null ? mi.getTargetType().trim().toUpperCase() : "";
-            String targetId = mi.getTargetId();
-
-            if ("COURSE".equals(targetType)) {
-                return new ResolvedIssueTarget(null, "COURSE", courseId, "Thông tin chung khóa học");
-            }
-            if ("ITEM".equals(targetType) && targetId != null) {
-                ContentItem item = itemById.get(targetId);
-                return new ResolvedIssueTarget(targetId, "ITEM", targetId, item != null ? item.getTitle() : null);
-            }
-            if ("QUESTION".equals(targetType) && targetId != null) {
-                Question q = questionById.get(targetId);
-                ContentItem ci = q != null ? q.getContentItem() : null;
-                if (ci != null) {
-                    return new ResolvedIssueTarget(ci.getId(), "QUESTION", targetId, ci.getTitle());
-                }
-            }
-            if ("PASSAGE".equals(targetType) && targetId != null) {
-                Passage p = passageById.get(targetId);
-                ContentItem ci = p != null ? p.getContentItem() : null;
-                if (ci != null) {
-                    return new ResolvedIssueTarget(ci.getId(), "PASSAGE", targetId, ci.getTitle());
-                }
-            }
-            if (("VOCAB_WORD".equals(targetType) || "VOCAB".equals(targetType)) && targetId != null) {
-                ContentItem ci = vocabItemByWordId.get(targetId);
-                if (ci != null) {
-                    return new ResolvedIssueTarget(ci.getId(), "VOCAB_WORD", targetId, ci.getTitle());
-                }
-            }
-            if ("MEDIA".equals(targetType) && targetId != null) {
-                ResolvedIssueTarget mediaTarget = mediaLocations.get(targetId);
-                if (mediaTarget != null) {
-                    return mediaTarget;
-                }
-            }
-            if ("GROUP".equals(targetType) && targetId != null) {
-                ContentItem first = firstItemByGroupId.get(targetId);
-                return new ResolvedIssueTarget(
-                        first != null ? first.getId() : null,
-                        "GROUP",
-                        targetId,
-                        first != null ? first.getTitle() : null
-                );
-            }
-            if ("SECTION".equals(targetType) && targetId != null) {
-                ContentItem best = pickSectionItem(targetId.toUpperCase(), mi.getRuleId());
-                return new ResolvedIssueTarget(
-                        best != null ? best.getId() : null,
-                        "SECTION",
-                        targetId.toUpperCase(),
-                        best != null ? best.getTitle() : null
-                );
-            }
-            return new ResolvedIssueTarget(null, targetType.isEmpty() ? null : targetType, targetId, null);
-        }
-
-        private ContentItem pickSectionItem(String sectionCode, String ruleId) {
-            List<ContentItem> secItems = itemsBySectionCode.getOrDefault(sectionCode, List.of());
-            if (secItems.isEmpty()) return null;
-            String preferredType = null;
-            if ("VOCAB".equals(sectionCode)) preferredType = "VOCAB_SET";
-            else if ("DICTATION".equals(sectionCode)) preferredType = "DICTATION_SET";
-            else if (sectionCode.startsWith("PART")) {
-                preferredType = "STR-06".equalsIgnoreCase(ruleId) || "STR-12".equalsIgnoreCase(ruleId)
-                        ? "VIDEO_LECTURE"
-                        : "PRACTICE_TEST";
-            }
-            if (preferredType != null) {
-                for (ContentItem ci : secItems) {
-                    if (preferredType.equals(ci.getType())) return ci;
-                }
-            }
-            return secItems.get(0);
-        }
     }
 }

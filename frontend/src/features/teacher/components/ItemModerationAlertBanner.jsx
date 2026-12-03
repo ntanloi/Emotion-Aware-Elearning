@@ -1,65 +1,92 @@
-import { useState } from 'react'
-import { parseRejectReason } from '@teacher/utils/rejectReasonParser.js'
-import { auditContentItem } from '@teacher/api/moderation.js'
+import { useState, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { RULE_NAMES, parseRejectReason } from '@teacher/utils/rejectReasonParser.js'
+import { auditContentItem, getCourseRejectionIssues } from '@teacher/api/moderation.js'
 import {
   AlertTriangle,
   CheckCircle2,
   RefreshCw,
-  Sparkles,
   Info,
   ShieldAlert,
-  ChevronRight,
+  Crosshair,
 } from 'lucide-react'
+
+const SUB_ITEM_ANCHORS = new Set(['VOCAB_WORD', 'QUESTION', 'PASSAGE'])
 
 /**
  * ItemModerationAlertBanner — Hiển thị lỗi kiểm duyệt trực tiếp bên trong bài học đang chỉnh sửa,
- * và cung cấp nút "Thẩm định lại" để kiểm tra tức thì xem lỗi đã được khắc phục hay chưa.
+ * hỗ trợ cuộn tới đúng từ vựng/câu hỏi/đoạn văn bị lỗi và nút "Thẩm định lại" tức thì.
  */
 export default function ItemModerationAlertBanner({ item, course, focusRule }) {
-  const [auditState, setAuditState] = useState({}) // { [ruleId]: { loading: boolean, result: { fixed, message, suggestion } } }
+  const [auditState, setAuditState] = useState({})
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeAnchorId = searchParams.get('anchorId')
 
-  if (!course || course.status !== 'REJECTED' || !course.rejectReason || !item) {
-    return null
-  }
+  const isRejected = Boolean(course && course.status === 'REJECTED' && item)
 
-  const parsed = parseRejectReason(course.rejectReason)
-  const itemTitle = (item.title || '').trim().toLowerCase()
-
-  // Lọc các vấn đề kiểm duyệt thuộc về bài học này
-  const itemIssues = parsed.issues.filter((iss) => {
-    if (focusRule && iss.ruleId === focusRule) return true
-    if (iss.targetId && iss.targetId === item.id) return true
-
-    // Kiểm tra tên bài học có trong thông báo (được bọc trong dấu nháy đơn '...')
-    const quotedMatches = iss.message.match(/'([^']+)'/g)
-    if (quotedMatches) {
-      const titles = quotedMatches.map((m) => m.replace(/^'|'$/g, '').trim().toLowerCase())
-      if (titles.includes(itemTitle)) return true
-    }
-
-    return false
+  const { data: structuredIssues = [] } = useQuery({
+    queryKey: ['teacher-rejection-issues', course?.id],
+    queryFn: () => getCourseRejectionIssues(course.id).catch(() => []),
+    enabled: Boolean(isRejected && course?.id),
+    staleTime: 30_000,
   })
 
-  if (itemIssues.length === 0) {
+  const parsed = useMemo(() => parseRejectReason(course?.rejectReason), [course?.rejectReason])
+
+  const itemIssues = useMemo(() => {
+    if (!item) return []
+
+    if (Array.isArray(structuredIssues) && structuredIssues.length > 0) {
+      return structuredIssues
+        .filter((iss) => {
+          if (iss.contentItemId) return String(iss.contentItemId) === String(item.id)
+          if (iss.targetId && String(iss.targetId) === String(item.id)) return true
+          return false
+        })
+        .map((iss) => ({
+          ...iss,
+          ruleName: RULE_NAMES[iss.ruleId] || iss.ruleId,
+          adminRequirement: iss.decision?.note || null,
+        }))
+    }
+
+    if (!course?.rejectReason) return []
+    const itemTitle = (item.title || '').trim().toLowerCase()
+    return parsed.issues.filter((iss) => {
+      if (focusRule && iss.ruleId === focusRule) return true
+      if (iss.targetId && iss.targetId === item.id) return true
+
+      const quotedMatches = iss.message.match(/'([^']+)'/g)
+      if (quotedMatches) {
+        const titles = quotedMatches.map((m) => m.replace(/^'|'$/g, '').trim().toLowerCase())
+        if (titles.includes(itemTitle)) return true
+      }
+
+      return false
+    })
+  }, [structuredIssues, parsed.issues, course?.rejectReason, item, focusRule])
+
+  if (!isRejected || itemIssues.length === 0) {
     return null
   }
 
-  const handleAudit = async (ruleId) => {
+  const handleAudit = async (cardKey, ruleId) => {
     setAuditState((prev) => ({
       ...prev,
-      [ruleId]: { loading: true, result: null },
+      [cardKey]: { loading: true, result: null },
     }))
 
     try {
       const res = await auditContentItem(item.id, ruleId)
       setAuditState((prev) => ({
         ...prev,
-        [ruleId]: { loading: false, result: res },
+        [cardKey]: { loading: false, result: res },
       }))
     } catch (err) {
       setAuditState((prev) => ({
         ...prev,
-        [ruleId]: {
+        [cardKey]: {
           loading: false,
           result: {
             fixed: false,
@@ -68,6 +95,15 @@ export default function ItemModerationAlertBanner({ item, course, focusRule }) {
         },
       }))
     }
+  }
+
+  const handleLocateIssue = (iss) => {
+    const next = new URLSearchParams(searchParams)
+    if (iss.ruleId) next.set('focusRule', iss.ruleId)
+    if (iss.anchorType) next.set('anchorType', iss.anchorType)
+    if (iss.anchorId) next.set('anchorId', String(iss.anchorId))
+    next.set('focusTs', String(Date.now()))
+    setSearchParams(next, { replace: true })
   }
 
   return (
@@ -116,20 +152,23 @@ export default function ItemModerationAlertBanner({ item, course, focusRule }) {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {itemIssues.map((iss, idx) => {
-            const state = auditState[iss.ruleId] || {}
+            const cardKey = iss.issueKey || `${iss.ruleId}:${idx}`
+            const state = auditState[cardKey] || {}
             const isAuditing = state.loading
             const result = state.result
             const isFixed = result?.fixed
+            const hasSubAnchor = SUB_ITEM_ANCHORS.has((iss.anchorType || '').toUpperCase()) && Boolean(iss.anchorId)
+            const isActiveTarget = hasSubAnchor && activeAnchorId && String(activeAnchorId) === String(iss.anchorId)
 
             return (
               <div
-                key={idx}
+                key={cardKey}
                 style={{
                   padding: '12px 14px',
                   borderRadius: 10,
                   background: isFixed ? '#f0fdf4' : '#ffffff',
-                  border: `1px solid ${isFixed ? '#bbf7d0' : '#fed7aa'}`,
-                  boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+                  border: `1px solid ${isFixed ? '#bbf7d0' : isActiveTarget ? '#ef4444' : '#fed7aa'}`,
+                  boxShadow: isActiveTarget ? '0 0 0 2px rgba(239, 68, 68, 0.14)' : '0 1px 3px rgba(0, 0, 0, 0.04)',
                   transition: 'all 0.2s ease',
                 }}
               >
@@ -162,35 +201,61 @@ export default function ItemModerationAlertBanner({ item, course, focusRule }) {
                     </span>
                   </div>
 
-                  {/* Nút Thẩm định lại */}
-                  <button
-                    type="button"
-                    onClick={() => handleAudit(iss.ruleId)}
-                    disabled={isAuditing}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      padding: '5px 12px',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: isFixed ? '#16a34a' : '#0284c7',
-                      background: isFixed ? '#dcfce7' : '#f0f9ff',
-                      border: `1px solid ${isFixed ? '#86efac' : '#bae6fd'}`,
-                      borderRadius: 6,
-                      cursor: isAuditing ? 'not-allowed' : 'pointer',
-                      transition: 'all 0.15s ease',
-                    }}
-                    title="Chạy kiểm duyệt tự động để kiểm tra xem lỗi này đã được sửa chưa"
-                  >
-                    <RefreshCw
-                      size={13}
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {hasSubAnchor && (
+                      <button
+                        type="button"
+                        onClick={() => handleLocateIssue(iss)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          padding: '5px 10px',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: '#b45309',
+                          background: '#fffbeb',
+                          border: '1px solid #fde68a',
+                          borderRadius: 6,
+                          cursor: 'pointer',
+                        }}
+                        title="Cuộn thẳng tới vị trí cần sửa bên dưới"
+                      >
+                        <Crosshair size={13} />
+                        <span>Tới vị trí</span>
+                      </button>
+                    )}
+
+                    {/* Nút Thẩm định lại */}
+                    <button
+                      type="button"
+                      onClick={() => handleAudit(cardKey, iss.ruleId)}
+                      disabled={isAuditing}
                       style={{
-                        animation: isAuditing ? 'spin 1s linear infinite' : 'none',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '5px 12px',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: isFixed ? '#16a34a' : '#0284c7',
+                        background: isFixed ? '#dcfce7' : '#f0f9ff',
+                        border: `1px solid ${isFixed ? '#86efac' : '#bae6fd'}`,
+                        borderRadius: 6,
+                        cursor: isAuditing ? 'not-allowed' : 'pointer',
+                        transition: 'all 0.15s ease',
                       }}
-                    />
-                    <span>{isAuditing ? 'Đang thẩm định...' : isFixed ? 'Kiểm tra lại' : 'Thẩm định lại lỗi này'}</span>
-                  </button>
+                      title="Chạy kiểm duyệt tự động để kiểm tra xem lỗi này đã được sửa chưa"
+                    >
+                      <RefreshCw
+                        size={13}
+                        style={{
+                          animation: isAuditing ? 'spin 1s linear infinite' : 'none',
+                        }}
+                      />
+                      <span>{isAuditing ? 'Đang thẩm định...' : isFixed ? 'Kiểm tra lại' : 'Thẩm định lại lỗi này'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Thông điệp lỗi hệ thống */}

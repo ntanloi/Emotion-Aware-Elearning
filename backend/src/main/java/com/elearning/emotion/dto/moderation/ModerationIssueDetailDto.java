@@ -28,12 +28,13 @@ public class ModerationIssueDetailDto {
     private String anchorType;
     private String anchorId;
     private String targetTitle;
+    private String sectionCode;
 
     // Quyết định hiện tại của Admin nếu đã có
     private ModerationDecisionDto decision;
 
     public static ModerationIssueDetailDto from(ModerationIssue issue, ModerationDecisionDto decision, String jumpTo) {
-        return from(issue, decision, jumpTo, null, null, null, null);
+        return from(issue, decision, jumpTo, null, null, null, null, null);
     }
 
     public static ModerationIssueDetailDto from(
@@ -44,6 +45,18 @@ public class ModerationIssueDetailDto {
             String anchorType,
             String anchorId,
             String targetTitle) {
+        return from(issue, decision, jumpTo, contentItemId, anchorType, anchorId, targetTitle, null);
+    }
+
+    public static ModerationIssueDetailDto from(
+            ModerationIssue issue,
+            ModerationDecisionDto decision,
+            String jumpTo,
+            String contentItemId,
+            String anchorType,
+            String anchorId,
+            String targetTitle,
+            String sectionCode) {
         return ModerationIssueDetailDto.builder()
                 .id(issue.getId())
                 .issueKey(issue.getIssueKey())
@@ -62,6 +75,7 @@ public class ModerationIssueDetailDto {
                 .anchorType(anchorType)
                 .anchorId(anchorId)
                 .targetTitle(targetTitle)
+                .sectionCode(sectionCode)
                 .decision(decision)
                 .build();
     }

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import RichTextEditor from '@shared/components/ui/RichTextEditor.jsx'
 import { GRAMMAR_TEMPLATES, findEmptySections } from '@shared/components/ui/editorTemplates.js'
 import { useUpdateContentItem } from '@teacher/hooks/useTeacherContentItems.js'
@@ -10,6 +11,23 @@ import { formatVnTime } from '@shared/utils/dateTime.js'
  * Lưu thủ công qua nút "Lưu nội dung" (không auto-save mỗi phím gõ để tránh spam request).
  */
 export default function GrammarArticleEditor({ item }) {
+  const [searchParams] = useSearchParams()
+  const focusRule = searchParams.get('focusRule')
+  const anchorType = (searchParams.get('anchorType') || '').toUpperCase()
+  const focusTs = searchParams.get('focusTs')
+  const shouldHighlight = Boolean(focusRule || anchorType === 'ITEM')
+
+  useEffect(() => {
+    if (!shouldHighlight) return
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById('grammar-article-editor-box')
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [shouldHighlight, focusRule, focusTs])
+
   const updateItem = useUpdateContentItem(item.courseId, item.sectionCode)
   const [html, setHtml] = useState(item.bodyHtml || '')
   const [dirty, setDirty] = useState(false)
@@ -40,7 +58,11 @@ export default function GrammarArticleEditor({ item }) {
   }
 
   return (
-    <div>
+    <div
+      id="grammar-article-editor-box"
+      className={shouldHighlight ? 'teacher-issue-focus' : ''}
+      style={{ borderRadius: 12, padding: shouldHighlight ? 12 : 0 }}
+    >
       <p className="text-dim text-sm">
         Soạn nội dung lý thuyết ngữ pháp. Học viên sẽ đọc đúng nội dung bạn soạn bên dưới, kèm
         các câu hỏi luyện tập (nếu có) sau phần lý thuyết.

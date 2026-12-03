@@ -8,6 +8,7 @@ import { useCreateCourse, useUpdateCourse } from '@teacher/hooks/useTeacherCours
 import { useQueryClient } from '@tanstack/react-query'
 import { useRealtimeEvent } from '@shared/realtime/index.js'
 import CourseRejectDetailModal from '@teacher/components/modals/CourseRejectDetailModal.jsx'
+import { extractCourseFocusField } from '@teacher/utils/rejectReasonParser.js'
 import { useAuthStore } from '@auth/store/authStore.js'
 import {
   ArrowLeft,
@@ -53,6 +54,9 @@ export default function TeacherCourseEditorPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const fromParam = searchParams.get('from')
+  const focusFieldParam = searchParams.get('focusField')
+  const focusRuleParam = searchParams.get('focusRule')
+  const targetFocusField = focusFieldParam || (focusRuleParam ? extractCourseFocusField(focusRuleParam, '') : null)
   const backTarget = fromParam === 'dashboard' ? '/dashboard/teacher?tab=courses' : '/teacher/courses'
   const backLabel = fromParam === 'dashboard' ? 'Dashboard (Khóa học của tôi)' : 'Khoá học của tôi'
 
@@ -80,6 +84,17 @@ export default function TeacherCourseEditorPage() {
   useEffect(() => {
     refreshProfile()
   }, [])
+
+  useEffect(() => {
+    if ((isEdit && loadingCourse) || !targetFocusField) return
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`course-field-${targetFocusField}`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [isEdit, loadingCourse, targetFocusField])
 
   useEffect(() => {
     if (isEdit && existingCourse) {
@@ -272,7 +287,11 @@ export default function TeacherCourseEditorPage() {
         <div className="course-editor-main-col">
           {/* Box thông tin cơ bản */}
           <div className="card course-editor-card">
-            <div className="field">
+            <div
+              id="course-field-title"
+              className={`field${targetFocusField === 'title' ? ' teacher-issue-focus' : ''}`}
+              style={targetFocusField === 'title' ? { borderRadius: 10, padding: 10 } : undefined}
+            >
               <label style={{ fontSize: 15, fontWeight: 600 }}>Tên khoá học *</label>
               <input
                 type="text"
@@ -284,7 +303,11 @@ export default function TeacherCourseEditorPage() {
               />
             </div>
 
-            <div className="field course-modal-desc-field" style={{ marginTop: 20 }}>
+            <div
+              id="course-field-description"
+              className={`field course-modal-desc-field${targetFocusField === 'description' ? ' teacher-issue-focus' : ''}`}
+              style={{ marginTop: 20, ...(targetFocusField === 'description' ? { borderRadius: 10, padding: 10 } : {}) }}
+            >
               <div className="course-editor-field-header">
                 <div>
                   <label style={{ fontSize: 15, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, margin: 0 }}>
@@ -334,7 +357,10 @@ export default function TeacherCourseEditorPage() {
         {/* CỘT PHỤ (BÊN PHẢI): BÌA KHÓA HỌC, PHÂN LOẠI, HỌC PHÍ & LƯU */}
         <div className="course-editor-side-col">
           {/* Card Ảnh bìa */}
-          <div className="card course-editor-card">
+          <div
+            id="course-field-cover"
+            className={`card course-editor-card${targetFocusField === 'cover' ? ' teacher-issue-focus' : ''}`}
+          >
             <h3 className="course-editor-section-heading">
               <ImageIcon size={16} style={{ color: 'var(--accent)' }} />
               Ảnh bìa khoá học
@@ -350,7 +376,10 @@ export default function TeacherCourseEditorPage() {
           </div>
 
           {/* Card Phân loại & Thời lượng */}
-          <div className="card course-editor-card">
+          <div
+            id="course-field-profile"
+            className={`card course-editor-card${targetFocusField === 'profile' ? ' teacher-issue-focus' : ''}`}
+          >
             <h3 className="course-editor-section-heading">
               <GraduationCap size={16} style={{ color: 'var(--accent)' }} />
               Cấu hình trình độ & định dạng
@@ -393,7 +422,10 @@ export default function TeacherCourseEditorPage() {
           </div>
 
           {/* Card Học phí & Ưu đãi */}
-          <div className="card course-editor-card">
+          <div
+            id="course-field-price"
+            className={`card course-editor-card${targetFocusField === 'price' ? ' teacher-issue-focus' : ''}`}
+          >
             <h3 className="course-editor-section-heading">
               <DollarSign size={16} style={{ color: 'var(--accent)' }} />
               Học phí & Ưu đãi

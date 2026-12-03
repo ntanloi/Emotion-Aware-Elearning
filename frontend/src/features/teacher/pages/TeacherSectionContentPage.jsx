@@ -317,8 +317,7 @@ export default function TeacherSectionContentPage() {
               <div
                 key={group.id}
                 id={`content-group-${group.id}`}
-                className="card content-group"
-                style={rawGroup === group.id ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 2px rgba(37, 99, 235, 0.2)' } : undefined}
+                className={`card content-group${rawGroup === group.id ? ' teacher-issue-focus' : ''}`}
               >
                 <div className="flex-between" style={{ marginBottom: 8 }}>
                   <h3 className="content-group-title" style={{ margin: 0 }}>{group.title}</h3>
