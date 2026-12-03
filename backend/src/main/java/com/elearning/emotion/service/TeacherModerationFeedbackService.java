@@ -78,10 +78,11 @@ public class TeacherModerationFeedbackService {
             }
 
             ResolvedIssueTarget resolved = resolver.resolve(mi);
+            String jumpTo = resolver.buildTeacherJumpTo(mi.getRuleId(), resolved);
             ModerationIssueDetailDto dto = ModerationIssueDetailDto.from(
                     mi,
                     ModerationDecisionDto.from(dec),
-                    mi.getJumpTo(),
+                    jumpTo,
                     resolved.contentItemId(),
                     resolved.anchorType(),
                     resolved.anchorId(),
