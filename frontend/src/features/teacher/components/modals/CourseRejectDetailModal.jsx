@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { parseRejectReason, resolveIssueJumpTarget } from '@teacher/utils/rejectReasonParser.js'
+import { useQuery } from '@tanstack/react-query'
+import { RULE_NAMES, parseRejectReason, resolveIssueJumpTarget } from '@teacher/utils/rejectReasonParser.js'
 import { listContentItems } from '@shared/api/contentItems.js'
+import { getCourseRejectionIssues } from '@teacher/api/moderation.js'
 import {
   X,
   AlertTriangle,
@@ -23,13 +25,18 @@ import {
 export default function CourseRejectDetailModal({ isOpen, course, onClose, onGoEdit }) {
   const navigate = useNavigate()
   const [contentItems, setContentItems] = useState([])
-  const [loadingItems, setLoadingItems] = useState(false)
+
+  const { data: structuredIssues = [] } = useQuery({
+    queryKey: ['teacher-rejection-issues', course?.id],
+    queryFn: () => getCourseRejectionIssues(course.id).catch(() => []),
+    enabled: Boolean(isOpen && course?.id),
+    staleTime: 30_000,
+  })
 
   // Tải danh sách hoạt động trong khóa học để liên kết chính xác tên bài học với ID
   useEffect(() => {
     if (!isOpen || !course?.id) return
     let active = true
-    setLoadingItems(true)
     listContentItems(course.id)
       .then((items) => {
         if (active && Array.isArray(items)) {
@@ -39,18 +46,26 @@ export default function CourseRejectDetailModal({ isOpen, course, onClose, onGoE
       .catch((err) => {
         console.warn('Không thể nạp danh sách bài học của khóa học:', err)
       })
-      .finally(() => {
-        if (active) setLoadingItems(false)
-      })
 
     return () => {
       active = false
     }
   }, [isOpen, course?.id])
 
-  if (!isOpen || !course) return null
+  const parsed = useMemo(() => parseRejectReason(course?.rejectReason), [course?.rejectReason])
 
-  const parsed = parseRejectReason(course.rejectReason)
+  const displayIssues = useMemo(() => {
+    if (Array.isArray(structuredIssues) && structuredIssues.length > 0) {
+      return structuredIssues.map((iss) => ({
+        ...iss,
+        ruleName: RULE_NAMES[iss.ruleId] || iss.ruleId,
+        adminRequirement: iss.decision?.note || null,
+      }))
+    }
+    return parsed.issues
+  }, [structuredIssues, parsed.issues])
+
+  if (!isOpen || !course) return null
 
   const handleEditClick = () => {
     onClose?.()
@@ -234,7 +249,7 @@ export default function CourseRejectDetailModal({ isOpen, course, onClose, onGoE
             >
               <div>
                 <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>
-                  Danh sách các mục cần khắc phục ({parsed.issues.length}):
+                  Danh sách các mục cần khắc phục ({displayIssues.length}):
                 </span>
                 <span style={{ fontSize: 12, color: '#64748b', marginLeft: 8 }}>
                   (Nhấn vào thẻ để tới vị trí cần sửa)
@@ -242,7 +257,7 @@ export default function CourseRejectDetailModal({ isOpen, course, onClose, onGoE
               </div>
             </div>
 
-            {parsed.issues.length === 0 ? (
+            {displayIssues.length === 0 ? (
               <div
                 style={{
                   padding: '14px 16px',
@@ -258,7 +273,7 @@ export default function CourseRejectDetailModal({ isOpen, course, onClose, onGoE
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {parsed.issues.map((iss, idx) => {
+                {displayIssues.map((iss, idx) => {
                   const target = resolveIssueJumpTarget(iss, course.id, contentItems)
 
                   return (
@@ -336,7 +351,7 @@ export default function CourseRejectDetailModal({ isOpen, course, onClose, onGoE
                             <Pencil size={11} />
                           ) : target.targetType === 'COURSE_SETTINGS' ? (
                             <Settings size={11} />
-                          ) : target.targetType === 'SECTION' ? (
+                          ) : target.targetType === 'SECTION' || target.targetType === 'GROUP' ? (
                             <Folder size={11} />
                           ) : (
                             <ExternalLink size={11} />

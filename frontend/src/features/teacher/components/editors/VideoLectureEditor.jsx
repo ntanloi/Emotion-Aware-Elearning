@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import MediaUploader from '@shared/components/ui/MediaUploader.jsx'
 import RichTextEditor from '@shared/components/ui/RichTextEditor.jsx'
 import { VIDEO_THEORY_TEMPLATES, findEmptySections } from '@shared/components/ui/editorTemplates.js'
@@ -13,6 +14,11 @@ import { formatVnTime } from '@shared/utils/dateTime.js'
  * Kèm trình soạn thảo lý thuyết (RichTextEditor) đã tối ưu thanh công cụ & màu sắc.
  */
 export default function VideoLectureEditor({ item }) {
+  const [searchParams] = useSearchParams()
+  const focusRule = (searchParams.get('focusRule') || '').toUpperCase()
+  const focusTs = searchParams.get('focusTs')
+  const [focusedSection, setFocusedSection] = useState(null) // 'source' | 'theory' | null
+
   const toast = useToast()
   const updateItem = useUpdateContentItem(item.courseId, item.sectionCode)
   const [video, setVideo] = useState(item.videoUrl ? { url: item.videoUrl, fileName: 'Video hiện tại' } : null)
@@ -44,6 +50,24 @@ export default function VideoLectureEditor({ item }) {
   )
   const [previewSaving, setPreviewSaving] = useState(false)
   const [previewSavedSuccess, setPreviewSavedSuccess] = useState(false)
+
+  useEffect(() => {
+    if (!focusRule) {
+      setFocusedSection(null)
+      return
+    }
+    const isVideoRule = ['STR-06', 'STR-12', 'MED-03', 'MED-04'].includes(focusRule)
+    const section = isVideoRule ? 'source' : 'theory'
+    setFocusedSection(section)
+    const domId = isVideoRule ? 'video-lecture-source-box' : 'video-lecture-theory-box'
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(domId)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [focusRule, focusTs])
 
   const handleSavePreviewSettings = async (overridePreview = null) => {
     setPreviewSaving(true)
@@ -138,7 +162,10 @@ export default function VideoLectureEditor({ item }) {
 
   return (
     <div className="video-lecture-editor-wrapper">
-      <div className="video-source-box">
+      <div
+        id="video-lecture-source-box"
+        className={`video-source-box${focusedSection === 'source' ? ' teacher-issue-focus' : ''}`}
+      >
         <div className="video-source-header">
           <div style={{ minWidth: 0, flex: '1 1 280px' }}>
             <h4 style={{ margin: 0, fontSize: 15, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -447,7 +474,11 @@ export default function VideoLectureEditor({ item }) {
       </div>
 
       {/* Nội dung lý thuyết đính kèm */}
-      <div style={{ marginTop: 22 }}>
+      <div
+        id="video-lecture-theory-box"
+        className={focusedSection === 'theory' ? 'teacher-issue-focus' : ''}
+        style={{ marginTop: 22, borderRadius: 12, padding: focusedSection === 'theory' ? 12 : 0 }}
+      >
         <div style={{ marginBottom: 10 }}>
           <h4 style={{ margin: 0, fontSize: 15 }}>Nội dung lý thuyết đi kèm video</h4>
           <p className="text-dim text-xs" style={{ margin: '3px 0 0' }}>

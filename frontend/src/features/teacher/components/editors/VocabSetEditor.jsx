@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import FlashcardCard from '@shared/components/FlashcardCard.jsx'
 import ConfirmDeleteModal from '@teacher/components/ConfirmDeleteModal.jsx'
 import VocabWordModal from '@teacher/components/modals/VocabWordModal.jsx'
 import VocabWordPickerModal from '@teacher/components/modals/VocabWordPickerModal.jsx'
 import { useVocabSetWords, useSetVocabSetWords } from '@teacher/hooks/useTeacherVocabSet.js'
-import { Pencil, Trash2, Plus, Lightbulb } from 'lucide-react'
+import { Pencil, Trash2, Plus, Lightbulb, AlertCircle } from 'lucide-react'
 
 /**
  * VocabSetEditor — đúng luồng bạn mô tả: mỗi từ là 1 Flashcard hiển thị y hệt học viên sẽ
@@ -13,6 +14,12 @@ import { Pencil, Trash2, Plus, Lightbulb } from 'lucide-react'
  * lại ở Bộ khác).
  */
 export default function VocabSetEditor({ item }) {
+  const [searchParams] = useSearchParams()
+  const anchorType = (searchParams.get('anchorType') || '').toUpperCase()
+  const anchorId = searchParams.get('anchorId')
+  const focusWord = searchParams.get('focusWord')
+  const focusTs = searchParams.get('focusTs')
+
   const { data: words, isLoading } = useVocabSetWords(item.id)
   const setWords = useSetVocabSetWords(item.id)
 
@@ -20,6 +27,34 @@ export default function VocabSetEditor({ item }) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [removingWord, setRemovingWord] = useState(null)
   const [error, setError] = useState(null)
+  const [focusedWordId, setFocusedWordId] = useState(null)
+
+  useEffect(() => {
+    if (isLoading || !Array.isArray(words) || words.length === 0) return
+
+    let target = null
+    if (anchorType === 'VOCAB_WORD' && anchorId) {
+      target = words.find((w) => String(w.id) === String(anchorId)) || null
+    }
+    if (!target && focusWord) {
+      const normalized = focusWord.trim().toLowerCase()
+      target = words.find((w) => (w.word || '').trim().toLowerCase() === normalized) || null
+    }
+
+    if (!target) {
+      setFocusedWordId(null)
+      return
+    }
+
+    setFocusedWordId(target.id)
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`vocab-card-${target.id}`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [isLoading, words, anchorType, anchorId, focusWord, focusTs])
 
   const currentIds = (words || []).map((w) => w.id)
 
@@ -96,8 +131,32 @@ export default function VocabSetEditor({ item }) {
 
       {!isLoading && (words || []).length > 0 && (
         <div className="vocab-set-grid mt-16">
-          {(words || []).map((w) => (
-            <div key={w.id} className="vocab-tile-container">
+          {(words || []).map((w) => {
+            const isFocused = focusedWordId && String(focusedWordId) === String(w.id)
+            return (
+            <div
+              key={w.id}
+              id={`vocab-card-${w.id}`}
+              className={`vocab-tile-container${isFocused ? ' teacher-issue-focus' : ''}`}
+            >
+              {isFocused && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '6px 12px',
+                    background: '#fef2f2',
+                    borderBottom: '1px solid #fecaca',
+                    color: '#dc2626',
+                    fontSize: 12,
+                    fontWeight: 700,
+                  }}
+                >
+                  <AlertCircle size={13} />
+                  <span>Từ vựng cần kiểm tra / sửa đổi</span>
+                </div>
+              )}
               <div className="vocab-tile-card-body">
                 <FlashcardCard
                   word={w.word}
@@ -133,7 +192,8 @@ export default function VocabSetEditor({ item }) {
                 </button>
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
 

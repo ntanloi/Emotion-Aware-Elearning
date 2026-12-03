@@ -40,10 +40,31 @@ export const RULE_NAMES = {
   'CM-10': 'Nội dung đề bài câu hỏi',
   'CM-11': 'Cụm từ bị cấm trong đáp án',
 
+  // Câu hỏi & Bài tập TOEIC theo từng Part
+  'P1-01': 'Chuẩn câu hỏi Part 1 (Mô tả tranh)',
+  'P2-01': 'Chuẩn câu hỏi Part 2 (Hỏi - Đáp)',
+  'P3-01': 'Chuẩn bài hội thoại Part 3',
+  'P4-01': 'Chuẩn bài nói ngắn Part 4',
+  'P5-01': 'Chuẩn hoàn thành câu Part 5',
+  'P6-01': 'Chuẩn điền đoạn văn Part 6',
+  'P7-01': 'Chuẩn đọc hiểu Part 7',
+  'X-01': 'Phân loại nhầm Part TOEIC',
+
+  // AI Kiểm duyệt ngữ nghĩa & chất lượng
+  'AI-01': 'Kiểm tra đáp án đúng (AI)',
+  'AI-02': 'Độ rõ ràng / tránh mơ hồ câu hỏi',
+  'AI-03': 'Chất lượng lời giải thích (AI)',
+  'AI-04': 'Khớp chủ điểm ngữ pháp (AI)',
+  'AI-05': 'Độ chính xác nghĩa từ vựng',
+  'AI-06': 'An toàn & ngữ cảnh nội dung',
+  'AI-07': 'Phù hợp phong cách đề TOEIC',
+  'AI-08': 'Kiểm tra cam kết & tuyên bố khóa học',
+
   // Trùng lặp
   'DUP-01': 'Trùng lặp câu hỏi trong đề thi',
   'DUP-02': 'Trùng lặp bài tập với khóa học khác',
   'DUP-03': 'Trùng lặp tiêu đề khóa học',
+  'DUP-04': 'Trùng lặp câu hỏi giữa các bài',
   'DUP-05': 'Trùng lặp nội dung bài học',
 
   // Văn bản & An toàn
@@ -71,6 +92,8 @@ export const RULE_NAMES = {
   'VOC-10': 'Trùng lặp từ vựng trong bộ từ',
   'VOC-11': 'Trùng lặp từ vựng trong khóa học',
   'VOC-12': 'Âm thanh phát âm từ vựng',
+  'VOC-13': 'Khớp phiên âm IPA với từ điển',
+  'VOC-14': 'Tần suất sử dụng từ vựng',
   'VOC-15': 'Số lượng từ trong bộ từ vựng',
 
   // Ngữ pháp
@@ -192,45 +215,153 @@ export function parseRejectReason(rawText) {
   }
 }
 
+const SUB_ITEM_ANCHOR_TYPES = new Set(['VOCAB_WORD', 'QUESTION', 'PASSAGE'])
+
+export function extractCourseFocusField(ruleId = '', message = '') {
+  const upperRule = (ruleId || '').toUpperCase()
+  const msg = message || ''
+  if (upperRule === 'STR-01' || upperRule === 'DUP-03' || /tiêu đề khóa học/i.test(msg)) {
+    return 'title'
+  }
+  if (
+    upperRule === 'STR-02' ||
+    upperRule === 'TXT-04' ||
+    upperRule === 'TXT-06' ||
+    upperRule === 'TXT-07' ||
+    upperRule === 'AI-08' ||
+    /mô tả|cam kết|lộ đề/i.test(msg)
+  ) {
+    return 'description'
+  }
+  if (upperRule === 'STR-03' || /ảnh bìa|cover/i.test(msg)) {
+    return 'cover'
+  }
+  if (upperRule === 'STR-04' || /học phí|giá tiền|giá bán/i.test(msg)) {
+    return 'price'
+  }
+  if (upperRule === 'STR-15' || /phạm vi|định dạng|profile|chuyên đề|toàn diện/i.test(msg)) {
+    return 'profile'
+  }
+  if (/tiêu đề/i.test(msg)) {
+    return 'title'
+  }
+  return null
+}
+
+function extractFocusWord(issue) {
+  const ruleId = (issue?.ruleId || '').toUpperCase()
+  const msg = issue?.message || ''
+  if (!ruleId.startsWith('VOC-') && ruleId !== 'AI-05' && !/từ vựng/i.test(msg)) {
+    return null
+  }
+  const explicit = msg.match(/(?:từ vựng|cho từ|của từ|từ)\s+'([^']+)'/i)
+  if (explicit?.[1]) return explicit[1].trim()
+  const allQuoted = [...msg.matchAll(/'([^']+)'/g)].map((m) => m[1].trim()).filter(Boolean)
+  if (allQuoted.length > 0) {
+    return allQuoted[allQuoted.length - 1]
+  }
+  return null
+}
+
+function buildTeacherItemJumpUrl(itemId, issue, fallbackRuleId = null) {
+  const params = new URLSearchParams()
+  const ruleId = issue?.ruleId || fallbackRuleId
+  if (ruleId) params.set('focusRule', ruleId)
+
+  const anchorType = (issue?.anchorType || issue?.targetType || '').trim().toUpperCase()
+  const anchorId = issue?.anchorId || (SUB_ITEM_ANCHOR_TYPES.has(anchorType) ? issue?.targetId : null)
+  if (SUB_ITEM_ANCHOR_TYPES.has(anchorType) && anchorId) {
+    params.set('anchorType', anchorType)
+    params.set('anchorId', String(anchorId))
+  } else {
+    const focusWord = extractFocusWord(issue)
+    if (focusWord) {
+      params.set('focusWord', focusWord)
+    }
+  }
+
+  const query = params.toString()
+  return `/teacher/content-items/${encodeURIComponent(itemId)}${query ? `?${query}` : ''}`
+}
+
 /**
  * Xác định vị trí cần sửa (jumpTo) và nhãn mô tả đích đến cho từng lỗi
- * @param {Object} issue Đối tượng lỗi ({ ruleId, message, targetType, targetId })
+ * @param {Object} issue Đối tượng lỗi ({ ruleId, message, targetType, targetId, contentItemId, anchorType, anchorId, sectionCode, targetTitle })
  * @param {string} courseId ID của khóa học
  * @param {Array} contentItems Danh sách tất cả hoạt động/bài học trong khóa học
- * @returns {{ jumpTo: string, jumpLabel: string, targetType: string, targetTitle?: string }}
+ * @returns {{ jumpTo: string, jumpLabel: string, targetType: string, targetTitle?: string, anchorType?: string, anchorId?: string }}
  */
 export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
   if (!courseId) return { jumpTo: '/teacher/courses', jumpLabel: 'Quay lại danh sách khóa học', targetType: 'COURSE' }
   if (!issue) return { jumpTo: `/teacher/courses/${courseId}/content`, jumpLabel: 'Đến nội dung khóa học', targetType: 'COURSE' }
 
-  // 1. Nếu issue đã có targetId thuộc loại ITEM
-  if (issue.targetId && issue.targetType === 'ITEM') {
-    const item = contentItems.find((it) => it.id === issue.targetId)
-    const ruleQuery = issue.ruleId ? `?focusRule=${encodeURIComponent(issue.ruleId)}` : ''
+  const message = issue.message || ''
+  const upperTargetType = (issue.targetType || '').trim().toUpperCase()
+  const upperAnchorType = (issue.anchorType || '').trim().toUpperCase()
+  const upperRule = (issue.ruleId || '').trim().toUpperCase()
+
+  // 1. Backend đã giải quyết sẵn contentItemId (từ VOCAB_WORD, QUESTION, PASSAGE, MEDIA, ITEM, GROUP, SECTION)
+  if (issue.contentItemId) {
+    const matched = contentItems.find((it) => it.id === issue.contentItemId)
+    const title = matched?.title || issue.targetTitle
+    const resolvedAnchorType = SUB_ITEM_ANCHOR_TYPES.has(upperAnchorType)
+      ? upperAnchorType
+      : SUB_ITEM_ANCHOR_TYPES.has(upperTargetType)
+      ? upperTargetType
+      : upperAnchorType || upperTargetType || 'ITEM'
+    const resolvedAnchorId = issue.anchorId || (SUB_ITEM_ANCHOR_TYPES.has(resolvedAnchorType) ? issue.targetId : null)
     return {
-      jumpTo: `/teacher/content-items/${issue.targetId}${ruleQuery}`,
-      jumpLabel: item ? `Sửa bài: "${item.title}"` : 'Đến bài học cần sửa',
+      jumpTo: buildTeacherItemJumpUrl(issue.contentItemId, issue),
+      jumpLabel: title ? `Sửa bài: "${title}"` : 'Đến bài học cần sửa',
       targetType: 'ITEM',
-      targetTitle: item?.title,
+      targetTitle: title,
+      anchorType: resolvedAnchorType,
+      anchorId: resolvedAnchorId ? String(resolvedAnchorId) : null,
     }
   }
 
-  const message = issue.message || ''
+  // 2. Nếu issue có targetId thuộc loại ITEM
+  if (issue.targetId && upperTargetType === 'ITEM') {
+    const item = contentItems.find((it) => it.id === issue.targetId)
+    const title = item?.title || issue.targetTitle
+    return {
+      jumpTo: buildTeacherItemJumpUrl(issue.targetId, issue),
+      jumpLabel: title ? `Sửa bài: "${title}"` : 'Đến bài học cần sửa',
+      targetType: 'ITEM',
+      targetTitle: title,
+      anchorType: 'ITEM',
+      anchorId: String(issue.targetId),
+    }
+  }
 
-  // 2. Tìm tên bài học/bài tập được trích dẫn trong dấu nháy đơn '...'
+  // 3. Lỗi thuộc nhóm hoạt động (GROUP) -> cuộn tới đúng nhóm trong section tương ứng
+  if (upperTargetType === 'GROUP' && issue.targetId) {
+    const matchedInGroup = contentItems.find((it) => it.groupId === issue.targetId && it.sectionCode)
+    const secCode = issue.sectionCode || matchedInGroup?.sectionCode || resolveBlockerSectionCode(issue, contentItems)
+    const params = new URLSearchParams()
+    if (secCode) params.set('section', secCode.toUpperCase())
+    params.set('group', String(issue.targetId))
+    return {
+      jumpTo: `/teacher/courses/${courseId}/content?${params.toString()}`,
+      jumpLabel: issue.targetTitle ? `Đến nhóm: "${issue.targetTitle}"` : 'Đến nhóm hoạt động cần sửa',
+      targetType: 'GROUP',
+      anchorType: 'GROUP',
+      anchorId: String(issue.targetId),
+    }
+  }
+
+  // 4. Tìm tên bài học/bài tập được trích dẫn trong dấu nháy đơn '...'
   const quotedMatches = message.match(/'([^']+)'/g)
   if (quotedMatches && quotedMatches.length > 0) {
     const quotedTitles = quotedMatches.map((m) => m.replace(/^'|'$/g, '').trim())
 
-    // Thử khớp với từng tên được trích dẫn trong danh sách contentItems
     for (const title of quotedTitles) {
       const matched = contentItems.find(
         (it) => it.title && it.title.trim().toLowerCase() === title.toLowerCase()
       )
       if (matched) {
-        const ruleQuery = issue.ruleId ? `?focusRule=${encodeURIComponent(issue.ruleId)}` : ''
         return {
-          jumpTo: `/teacher/content-items/${matched.id}${ruleQuery}`,
+          jumpTo: buildTeacherItemJumpUrl(matched.id, issue),
           jumpLabel: `Sửa bài: "${matched.title}"`,
           targetType: 'ITEM',
           targetTitle: matched.title,
@@ -239,20 +370,41 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
     }
   }
 
-  // 3. Nếu là các luật liên quan đến cài đặt/thông tin chung của khóa học
-  const courseConfigRules = ['STR-01', 'STR-02', 'STR-03', 'STR-04', 'STR-15']
-  if (
-    courseConfigRules.includes(issue.ruleId) ||
-    /tiêu đề|mô tả|ảnh bìa|học phí|giá tiền|phạm vi|chuyên đề|toàn diện|profile/i.test(message)
-  ) {
+  // 5. Nếu là lỗi cấp khóa học hoặc các luật liên quan đến cài đặt/thông tin chung của khóa học
+  const courseConfigRules = ['STR-01', 'STR-02', 'STR-03', 'STR-04', 'STR-15', 'TXT-04', 'TXT-06', 'TXT-07', 'AI-08', 'DUP-03']
+  if (upperRule === 'STR-05') {
     return {
-      jumpTo: `/teacher/courses/${courseId}/edit`,
+      jumpTo: `/teacher/courses/${courseId}/content`,
+      jumpLabel: 'Thêm nội dung khóa học',
+      targetType: 'CONTENT_PAGE',
+    }
+  }
+  const isNotSubItemIssue =
+    !SUB_ITEM_ANCHOR_TYPES.has(upperTargetType) &&
+    !upperRule.startsWith('VOC-') &&
+    !upperRule.startsWith('DIC-') &&
+    !upperRule.startsWith('GRM-') &&
+    !upperRule.startsWith('CM-') &&
+    !/^P[1-7](?:-|$)/.test(upperRule)
+  if (
+    upperTargetType === 'COURSE' ||
+    upperAnchorType === 'COURSE' ||
+    courseConfigRules.includes(upperRule) ||
+    (isNotSubItemIssue && /tiêu đề khóa học|mô tả khóa học|ảnh bìa|học phí|giá tiền|phạm vi khóa học|chuyên đề|toàn diện|profile/i.test(message))
+  ) {
+    const focusField = extractCourseFocusField(upperRule, message)
+    const params = new URLSearchParams()
+    if (issue.ruleId) params.set('focusRule', issue.ruleId)
+    if (focusField) params.set('focusField', focusField)
+    const q = params.toString()
+    return {
+      jumpTo: `/teacher/courses/${courseId}/edit${q ? `?${q}` : ''}`,
       jumpLabel: 'Cài đặt khóa học',
       targetType: 'COURSE_SETTINGS',
     }
   }
 
-  // 4. Nếu là các luật liên quan đến một mục/section cụ thể (ưu tiên trỏ thẳng vào bài học cụ thể nếu có)
+  // 6. Nếu là các luật liên quan đến một mục/section cụ thể (ưu tiên trỏ thẳng vào bài học cụ thể nếu có)
   const inferredSection = resolveBlockerSectionCode(issue, contentItems)
   if (inferredSection) {
     const itemTarget = resolveSectionItemTarget(inferredSection, issue, contentItems)
@@ -270,7 +422,7 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
     }
   }
 
-  if (/từ vựng/i.test(message) || (issue.ruleId && issue.ruleId.startsWith('VOC-'))) {
+  if (/từ vựng/i.test(message) || upperRule.startsWith('VOC-')) {
     return {
       jumpTo: `/teacher/courses/${courseId}/content?section=VOCAB`,
       jumpLabel: 'Đến mục Từ vựng',
@@ -278,7 +430,7 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
     }
   }
 
-  if (/ngữ pháp/i.test(message) || (issue.ruleId && issue.ruleId.startsWith('GRM-'))) {
+  if (/ngữ pháp/i.test(message) || upperRule.startsWith('GRM-')) {
     return {
       jumpTo: `/teacher/courses/${courseId}/content?section=GRAMMAR`,
       jumpLabel: 'Đến mục Ngữ pháp',
@@ -286,7 +438,7 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
     }
   }
 
-  if (/chính tả/i.test(message) || (issue.ruleId && issue.ruleId.startsWith('DIC-'))) {
+  if (/chính tả/i.test(message) || upperRule.startsWith('DIC-')) {
     return {
       jumpTo: `/teacher/courses/${courseId}/content?section=DICTATION`,
       jumpLabel: 'Đến mục Chính tả',
@@ -294,7 +446,7 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
     }
   }
 
-  // 5. Mặc định: Chuyển vào trang quản lý nội dung của khóa học
+  // 7. Mặc định: Chuyển vào trang quản lý nội dung của khóa học
   return {
     jumpTo: `/teacher/courses/${courseId}/content`,
     jumpLabel: 'Xem nội dung khóa học',
@@ -303,7 +455,7 @@ export function resolveIssueJumpTarget(issue, courseId, contentItems = []) {
 }
 
 /**
- * Tìm bài học cụ thể bên trong một section (VOCAB_SET, PRACTICE_TEST, VIDEO_LECTURE, DICTATION_SET)
+ * Tìm bài học cụ thể bên trong một section (VOCAB_SET, GRAMMAR_ARTICLE, PRACTICE_TEST, VIDEO_LECTURE, DICTATION_SET)
  * phù hợp với luật kiểm duyệt hoặc tiêu chí đang cần sửa.
  */
 function resolveSectionItemTarget(sectionCode, issue, contentItems = []) {
@@ -318,17 +470,27 @@ function resolveSectionItemTarget(sectionCode, issue, contentItems = []) {
   let targetType = null
   if (
     upperSec === 'VOCAB' &&
-    (ruleId === 'STR-09' || ruleId.startsWith('VOC-') || reqKey === 'minWords' || /từ vựng|bộ từ|số từ/i.test(msg))
+    (ruleId === 'STR-09' || ruleId.startsWith('VOC-') || ruleId === 'AI-05' || reqKey === 'minWords' || /từ vựng|bộ từ|số từ|phiên âm/i.test(msg))
   ) {
     targetType = 'VOCAB_SET'
   } else if (
+    upperSec === 'GRAMMAR' &&
+    ruleId === 'GRM-07'
+  ) {
+    targetType = 'PRACTICE_TEST'
+  } else if (
+    upperSec === 'GRAMMAR' &&
+    (ruleId === 'STR-10' || ruleId === 'AI-04' || ruleId.startsWith('GRM-') || reqKey === 'minTopics' || /ngữ pháp|chủ điểm/i.test(msg))
+  ) {
+    targetType = 'GRAMMAR_ARTICLE'
+  } else if (
     upperSec.startsWith('PART') &&
-    (ruleId === 'STR-07' || ruleId === 'STR-13' || /^P\d+/.test(ruleId) || reqKey === 'minQuestions' || /câu hỏi/i.test(msg))
+    (ruleId === 'STR-07' || ruleId === 'STR-13' || ruleId === 'X-01' || ruleId.startsWith('CM-') || ruleId === 'DUP-02' || /^P\d+/.test(ruleId) || /^AI-0[1237]$/.test(ruleId) || reqKey === 'minQuestions' || /câu hỏi|đoạn văn|đáp án/i.test(msg))
   ) {
     targetType = 'PRACTICE_TEST'
   } else if (
     upperSec.startsWith('PART') &&
-    (ruleId === 'STR-06' || ruleId === 'STR-12' || ruleId.startsWith('MED-') || reqKey === 'video' || /video/i.test(msg))
+    (ruleId === 'STR-06' || ruleId === 'STR-12' || ruleId === 'MED-03' || ruleId.startsWith('MED-') || reqKey === 'video' || /video/i.test(msg))
   ) {
     targetType = 'VIDEO_LECTURE'
   } else if (
@@ -357,15 +519,16 @@ function resolveSectionItemTarget(sectionCode, issue, contentItems = []) {
       ? 'STR-09'
       : targetType === 'PRACTICE_TEST'
       ? 'STR-07'
+      : targetType === 'GRAMMAR_ARTICLE'
+      ? 'STR-10'
       : targetType === 'DICTATION_SET'
       ? 'STR-11'
       : targetType === 'VIDEO_LECTURE'
       ? 'STR-12'
       : '')
-  const ruleQuery = resolvedRule ? `?focusRule=${encodeURIComponent(resolvedRule)}` : ''
 
   return {
-    jumpTo: `/teacher/content-items/${chosen.id}${ruleQuery}`,
+    jumpTo: buildTeacherItemJumpUrl(chosen.id, issue, resolvedRule),
     jumpLabel: chosen.title ? `Sửa bài: "${chosen.title}"` : 'Đến bài học cần sửa',
     targetType: 'ITEM',
     targetTitle: chosen.title,
@@ -532,6 +695,15 @@ export function resolveBlockerSectionCode(blocker, contentItems = []) {
   const targetType = (blocker.targetType || '').toUpperCase()
   const targetId = blocker.targetId || ''
 
+  // 0. Backend đã cung cấp sẵn sectionCode hoặc contentItemId
+  if (blocker.sectionCode) {
+    return String(blocker.sectionCode).toUpperCase()
+  }
+  if (blocker.contentItemId) {
+    const matched = contentItems.find((it) => it.id === blocker.contentItemId && it.sectionCode)
+    if (matched) return matched.sectionCode.toUpperCase()
+  }
+
   // 1. Blocker gắn trực tiếp vào SECTION chuẩn
   if (targetType === 'SECTION' && targetId) {
     return targetId.toUpperCase()
@@ -590,17 +762,21 @@ export function resolveBlockerSectionCode(blocker, contentItems = []) {
   }
 
   // Không match rule cấp khóa học thành section
+  const upperRule = (blocker.ruleId || '').toUpperCase()
   const courseWideRules = new Set(['STR-01', 'STR-02', 'STR-03', 'STR-04', 'STR-05', 'STR-15'])
-  if (courseWideRules.has(blocker.ruleId) || targetType === 'COURSE') {
+  if (courseWideRules.has(upperRule) || targetType === 'COURSE') {
     return null
   }
 
   for (const code of KNOWN_STANDARD_CODES) {
     if (msg.toUpperCase().includes(code)) return code
   }
-  if (/từ vựng/i.test(msg)) return 'VOCAB'
-  if (/ngữ pháp/i.test(msg)) return 'GRAMMAR'
-  if (/chính tả/i.test(msg)) return 'DICTATION'
+  if (/từ vựng/i.test(msg) || upperRule.startsWith('VOC-') || upperRule === 'AI-05') return 'VOCAB'
+  if (/ngữ pháp/i.test(msg) || upperRule.startsWith('GRM-') || upperRule === 'AI-04') return 'GRAMMAR'
+  if (/chính tả/i.test(msg) || upperRule.startsWith('DIC-')) return 'DICTATION'
+
+  const partRuleMatch = upperRule.match(/^P([1-7])(?:-|$)/)
+  if (partRuleMatch) return `PART${partRuleMatch[1]}`
 
   return null
 }

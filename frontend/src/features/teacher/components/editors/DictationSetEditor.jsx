@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import AudioPlayer from '@shared/components/AudioPlayer.jsx'
 import ConfirmDeleteModal from '@teacher/components/ConfirmDeleteModal.jsx'
 import DictationVocabPickerModal from '@teacher/components/modals/DictationVocabPickerModal.jsx'
@@ -15,6 +16,11 @@ import { Plus, Headphones, Trash2 } from 'lucide-react'
  * DictationGeneratorService phía backend).
  */
 export default function DictationSetEditor({ item }) {
+  const [searchParams] = useSearchParams()
+  const anchorType = (searchParams.get('anchorType') || '').toUpperCase()
+  const anchorId = searchParams.get('anchorId')
+  const focusTs = searchParams.get('focusTs')
+
   const { data: questions, isLoading } = useTeacherQuestions(item.id)
   const deleteQuestion = useDeleteQuestion(item.id)
   const generateDictation = useGenerateDictation(item.id)
@@ -23,6 +29,28 @@ export default function DictationSetEditor({ item }) {
   const [deletingQuestion, setDeletingQuestion] = useState(null)
   const [result, setResult] = useState(null) // { skippedWords }
   const [error, setError] = useState(null)
+  const [focusedQuestionId, setFocusedQuestionId] = useState(null)
+
+  useEffect(() => {
+    if (isLoading || !Array.isArray(questions) || questions.length === 0) return
+    if (anchorType !== 'QUESTION' || !anchorId) {
+      setFocusedQuestionId(null)
+      return
+    }
+    const matched = questions.find((q) => String(q.id) === String(anchorId))
+    if (!matched) {
+      setFocusedQuestionId(null)
+      return
+    }
+    setFocusedQuestionId(matched.id)
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`question-card-${matched.id}`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [isLoading, questions, anchorType, anchorId, focusTs])
 
   const handlePickConfirm = async (wordIds) => {
     if (wordIds.length === 0) return
@@ -76,7 +104,12 @@ export default function DictationSetEditor({ item }) {
 
       <div className="stack-list mt-16">
         {(questions || []).map((q, i) => (
-          <div key={q.id} className="card editable-block flex-row" style={{ gap: 16, alignItems: 'center' }}>
+          <div
+            key={q.id}
+            id={`question-card-${q.id}`}
+            className={`card editable-block flex-row${focusedQuestionId && String(focusedQuestionId) === String(q.id) ? ' teacher-issue-focus' : ''}`}
+            style={{ gap: 16, alignItems: 'center' }}
+          >
             <div className="editable-actions">
               <button type="button" className="danger" onClick={() => setDeletingQuestion(q)} title="Xoá câu này">
                 <Trash2 size={13} />

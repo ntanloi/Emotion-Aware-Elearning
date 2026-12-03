@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Pencil, Trash2, Tag, Check, Inbox, Eye, EyeOff } from "lucide-react";
 import AudioPlayer from "@shared/components/AudioPlayer.jsx";
 import ConfirmDeleteModal from "@teacher/components/ConfirmDeleteModal.jsx";
@@ -61,6 +62,11 @@ function jumpTo(id, setHighlighted) {
  *   kết đoạn văn nếu cần.
  */
 export default function PracticeTestEditor({ item }) {
+  const [searchParams] = useSearchParams();
+  const anchorType = (searchParams.get("anchorType") || "").toUpperCase();
+  const anchorId = searchParams.get("anchorId");
+  const focusTs = searchParams.get("focusTs");
+
   const { data: passages, isLoading: loadingPassages } = useTeacherPassages(
     item.id,
   );
@@ -91,6 +97,39 @@ export default function PracticeTestEditor({ item }) {
   const [deletingPassage, setDeletingPassage] = useState(null);
   const [deletingQuestion, setDeletingQuestion] = useState(null);
   const [highlighted, setHighlighted] = useState(null);
+  const [issueFocusDomId, setIssueFocusDomId] = useState(null);
+
+  useEffect(() => {
+    if (loadingPassages || loadingQuestions) return;
+    if (!anchorId || (anchorType !== "PASSAGE" && anchorType !== "QUESTION")) {
+      setIssueFocusDomId(null);
+      return;
+    }
+
+    const domId =
+      anchorType === "PASSAGE"
+        ? passageAnchorId(anchorId)
+        : questionAnchorId(anchorId);
+
+    const exists =
+      anchorType === "PASSAGE"
+        ? (passages || []).some((p) => String(p.id) === String(anchorId))
+        : (questions || []).some((q) => String(q.id) === String(anchorId));
+
+    if (!exists) {
+      setIssueFocusDomId(null);
+      return;
+    }
+
+    setIssueFocusDomId(domId);
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(domId);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [loadingPassages, loadingQuestions, passages, questions, anchorType, anchorId, focusTs]);
 
   const passageIndex = (id) => (passages || []).findIndex((p) => p.id === id);
   const questionsForPassage = (passageId) =>
@@ -197,7 +236,7 @@ export default function PracticeTestEditor({ item }) {
               <div
                 key={p.id}
                 id={passageAnchorId(p.id)}
-                className={`card editable-block${highlighted === passageAnchorId(p.id) ? " jump-highlight" : ""}`}
+                className={`card editable-block${highlighted === passageAnchorId(p.id) ? " jump-highlight" : ""}${issueFocusDomId === passageAnchorId(p.id) ? " teacher-issue-focus" : ""}`}
                 style={{
                   opacity: isPassageDisabled ? 0.65 : 1,
                   transition: "opacity 0.2s ease",
@@ -431,7 +470,7 @@ export default function PracticeTestEditor({ item }) {
               <div
                 key={q.id}
                 id={questionAnchorId(q.id)}
-                className={`card editable-block${highlighted === questionAnchorId(q.id) ? " jump-highlight" : ""}`}
+                className={`card editable-block${highlighted === questionAnchorId(q.id) ? " jump-highlight" : ""}${issueFocusDomId === questionAnchorId(q.id) ? " teacher-issue-focus" : ""}`}
                 style={{
                   opacity: isQuestionDisabled ? 0.65 : 1,
                   transition: "opacity 0.2s ease",
