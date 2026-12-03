@@ -16,6 +16,22 @@ import {
   Volume2,
 } from 'lucide-react'
 import RichTextViewer from '@shared/components/RichTextViewer.jsx'
+import { stripHtml } from '@admin/utils/adminFormatters.js'
+
+const HAS_HTML_TAG_RE = /<[a-z][\s\S]*>/i
+const HAS_RICH_MEDIA_RE = /<(img|audio|video|iframe|table|hr)\b/i
+
+function hasVisibleRichContent(content) {
+  if (!content) return false
+  return Boolean(stripHtml(content)) || HAS_RICH_MEDIA_RE.test(content)
+}
+
+function renderFormattedContent(content) {
+  if (HAS_HTML_TAG_RE.test(content)) {
+    return <RichTextViewer html={content} />
+  }
+  return <div style={{ whiteSpace: 'pre-wrap' }}>{content}</div>
+}
 
 export default function ContentViewer({
   course,
@@ -198,8 +214,8 @@ export default function ContentViewer({
                 color: '#334155',
               }}
             >
-              {course.description && course.description.trim() ? (
-                <RichTextViewer htmlContent={course.description} />
+              {hasVisibleRichContent(course.description) ? (
+                renderFormattedContent(course.description)
               ) : (
                 <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Chưa có nội dung mô tả cho khóa học này.</span>
               )}
@@ -330,7 +346,7 @@ export default function ContentViewer({
                 lineHeight: 1.6,
               }}
             >
-              <RichTextViewer htmlContent={itemDetail.bodyHtml} />
+              {renderFormattedContent(itemDetail.bodyHtml)}
             </div>
           </div>
         )}
@@ -375,7 +391,7 @@ export default function ContentViewer({
                     <img src={p.imageUrl} alt="Passage" style={{ maxHeight: 260, borderRadius: 8 }} />
                   </div>
                 )}
-                {p.passageHtml && <RichTextViewer htmlContent={p.passageHtml} />}
+                {p.passageHtml && renderFormattedContent(p.passageHtml)}
                 {p.transcriptHtml && (
                   <div
                     style={{
@@ -386,7 +402,7 @@ export default function ContentViewer({
                       color: '#15803d',
                     }}
                   >
-                    <strong>Transcript:</strong> <RichTextViewer htmlContent={p.transcriptHtml} />
+                    <strong>Transcript:</strong> {renderFormattedContent(p.transcriptHtml)}
                   </div>
                 )}
               </div>
