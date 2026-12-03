@@ -88,11 +88,13 @@ class TeacherModerationFeedbackAndAuditTest {
         assertEquals("word-airport", vocTarget.anchorId());
         assertEquals("Nhóm 2", vocTarget.targetTitle());
         assertEquals("VOCAB", vocTarget.sectionCode());
+        assertEquals("Từ: \"airport\"", vocTarget.anchorLabel());
 
         ResolvedIssueTarget mediaTarget = resolver.resolve("MEDIA", "media-airport-img", "MED-02");
         assertEquals("item-v2", mediaTarget.contentItemId());
         assertEquals("VOCAB_WORD", mediaTarget.anchorType());
         assertEquals("word-airport", mediaTarget.anchorId());
+        assertEquals("Từ: \"airport\"", mediaTarget.anchorLabel());
 
         ResolvedIssueTarget emptyGroupTarget = resolver.resolve("GROUP", "grp-empty", "STR-08");
         assertNull(emptyGroupTarget.contentItemId());
@@ -100,6 +102,7 @@ class TeacherModerationFeedbackAndAuditTest {
         assertEquals("grp-empty", emptyGroupTarget.anchorId());
         assertEquals("PART2", emptyGroupTarget.sectionCode());
         assertEquals("Nhóm Part 2", emptyGroupTarget.targetTitle());
+        assertEquals("Nhóm: \"Nhóm Part 2\"", emptyGroupTarget.anchorLabel());
     }
 
     @Test
@@ -164,6 +167,7 @@ class TeacherModerationFeedbackAndAuditTest {
         assertEquals("VOCAB_WORD", issues.get(0).getAnchorType());
         assertEquals("word-airport", issues.get(0).getAnchorId());
         assertEquals("VOCAB", issues.get(0).getSectionCode());
+        assertEquals("Từ: \"airport\"", issues.get(0).getAnchorLabel());
         assertEquals("Sửa IPA", issues.get(0).getDecision().getNote());
 
         assertFalse(issues.get(1).getMessage().contains("bí mật XYZ"));

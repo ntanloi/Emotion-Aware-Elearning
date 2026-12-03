@@ -222,7 +222,7 @@ export default function ItemModerationAlertBanner({ item, course, focusRule }) {
                         title="Cuộn thẳng tới vị trí cần sửa bên dưới"
                       >
                         <Crosshair size={13} />
-                        <span>Tới vị trí</span>
+                        <span>{iss.anchorLabel ? `Tới ${iss.anchorLabel}` : 'Tới vị trí'}</span>
                       </button>
                     )}
 

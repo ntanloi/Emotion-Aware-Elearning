@@ -17,14 +17,18 @@ public final class ModerationTargetResolver {
             String anchorType,
             String anchorId,
             String targetTitle,
-            String sectionCode
+            String sectionCode,
+            String anchorLabel
     ) {}
 
     private final String courseId;
     private final Map<String, ContentGroup> groupById = new HashMap<>();
     private final Map<String, ContentItem> itemById = new HashMap<>();
     private final Map<String, Question> questionById = new HashMap<>();
+    private final Map<String, Integer> questionOrderById = new HashMap<>();
     private final Map<String, Passage> passageById = new HashMap<>();
+    private final Map<String, Integer> passageOrderById = new HashMap<>();
+    private final Map<String, VocabWord> vocabWordById = new HashMap<>();
     private final Map<String, ContentItem> vocabItemByWordId = new HashMap<>();
     private final Map<String, Set<String>> vocabItemIdsByWordId = new HashMap<>();
     private final Map<String, ResolvedIssueTarget> mediaLocations = new HashMap<>();
@@ -47,7 +51,7 @@ public final class ModerationTargetResolver {
                 && modCtx.getCourse().getCoverMedia().getId() != null) {
             resolver.mediaLocations.putIfAbsent(
                     modCtx.getCourse().getCoverMedia().getId(),
-                    new ResolvedIssueTarget(null, "COURSE", cid, "Thông tin chung khóa học", null)
+                    new ResolvedIssueTarget(null, "COURSE", cid, "Thông tin chung khóa học", null, "Ảnh bìa khóa học")
             );
         }
 
@@ -76,7 +80,8 @@ public final class ModerationTargetResolver {
                     String mediaId = item.getVideoMedia().getId();
                     resolver.mediaLocations.putIfAbsent(
                             mediaId,
-                            new ResolvedIssueTarget(item.getId(), "ITEM", item.getId(), item.getTitle(), item.getSectionCode())
+                            new ResolvedIssueTarget(
+                                    item.getId(), "ITEM", item.getId(), item.getTitle(), item.getSectionCode(), "Video bài giảng")
                     );
                     resolver.mediaContentItemIds.computeIfAbsent(mediaId, k -> new HashSet<>()).add(item.getId());
                 }
@@ -84,6 +89,7 @@ public final class ModerationTargetResolver {
         }
 
         if (modCtx.getPassages() != null) {
+            Map<String, Integer> itemPassageSeq = new HashMap<>();
             for (Passage p : modCtx.getPassages()) {
                 if (p == null || p.getId() == null) continue;
                 resolver.passageById.put(p.getId(), p);
@@ -92,7 +98,10 @@ public final class ModerationTargetResolver {
                 String ciTitle = ci != null ? ci.getTitle() : null;
                 String ciSec = ci != null ? ci.getSectionCode() : null;
                 if (ciId != null) {
-                    ResolvedIssueTarget target = new ResolvedIssueTarget(ciId, "PASSAGE", p.getId(), ciTitle, ciSec);
+                    int idx = itemPassageSeq.merge(ciId, 1, Integer::sum);
+                    resolver.passageOrderById.put(p.getId(), idx);
+                    String pLabel = "Đoạn văn #" + idx;
+                    ResolvedIssueTarget target = new ResolvedIssueTarget(ciId, "PASSAGE", p.getId(), ciTitle, ciSec, pLabel);
                     if (p.getAudio() != null && p.getAudio().getId() != null) {
                         String mid = p.getAudio().getId();
                         resolver.mediaLocations.putIfAbsent(mid, target);
@@ -108,6 +117,7 @@ public final class ModerationTargetResolver {
         }
 
         if (modCtx.getQuestions() != null) {
+            Map<String, Integer> itemQuestionSeq = new HashMap<>();
             for (Question q : modCtx.getQuestions()) {
                 if (q == null || q.getId() == null) continue;
                 resolver.questionById.put(q.getId(), q);
@@ -116,7 +126,10 @@ public final class ModerationTargetResolver {
                 String ciTitle = ci != null ? ci.getTitle() : null;
                 String ciSec = ci != null ? ci.getSectionCode() : null;
                 if (ciId != null) {
-                    ResolvedIssueTarget target = new ResolvedIssueTarget(ciId, "QUESTION", q.getId(), ciTitle, ciSec);
+                    int idx = itemQuestionSeq.merge(ciId, 1, Integer::sum);
+                    resolver.questionOrderById.put(q.getId(), idx);
+                    String qLabel = resolver.formatQuestionLabel(q);
+                    ResolvedIssueTarget target = new ResolvedIssueTarget(ciId, "QUESTION", q.getId(), ciTitle, ciSec, qLabel);
                     if (q.getAudio() != null && q.getAudio().getId() != null) {
                         String mid = q.getAudio().getId();
                         resolver.mediaLocations.putIfAbsent(mid, target);
@@ -134,6 +147,7 @@ public final class ModerationTargetResolver {
         if (modCtx.getVocabSetItems() != null) {
             for (VocabSetItem vsi : modCtx.getVocabSetItems()) {
                 if (vsi == null || vsi.getWord() == null || vsi.getWord().getId() == null) continue;
+                resolver.vocabWordById.putIfAbsent(vsi.getWord().getId(), vsi.getWord());
                 if (vsi.getContentItem() != null && vsi.getContentItem().getId() != null) {
                     String wordId = vsi.getWord().getId();
                     resolver.vocabItemByWordId.putIfAbsent(wordId, vsi.getContentItem());
@@ -146,11 +160,12 @@ public final class ModerationTargetResolver {
         if (modCtx.getVocabWords() != null) {
             for (VocabWord w : modCtx.getVocabWords()) {
                 if (w == null || w.getId() == null) continue;
+                resolver.vocabWordById.putIfAbsent(w.getId(), w);
                 ContentItem ci = resolver.vocabItemByWordId.get(w.getId());
                 Set<String> ownerItemIds = resolver.vocabItemIdsByWordId.getOrDefault(w.getId(), Collections.emptySet());
                 if (ci != null) {
                     ResolvedIssueTarget target = new ResolvedIssueTarget(
-                            ci.getId(), "VOCAB_WORD", w.getId(), ci.getTitle(), ci.getSectionCode());
+                            ci.getId(), "VOCAB_WORD", w.getId(), ci.getTitle(), ci.getSectionCode(), formatVocabLabel(w));
                     registerMediaForWord(resolver, w.getImage(), target, ownerItemIds);
                     registerMediaForWord(resolver, w.getAudioUk(), target, ownerItemIds);
                     registerMediaForWord(resolver, w.getAudioUs(), target, ownerItemIds);
@@ -162,11 +177,12 @@ public final class ModerationTargetResolver {
             for (VocabExample ex : modCtx.getVocabExamples()) {
                 if (ex == null || ex.getWord() == null || ex.getWord().getId() == null) continue;
                 String wordId = ex.getWord().getId();
+                VocabWord word = resolver.vocabWordById.getOrDefault(wordId, ex.getWord());
                 ContentItem ci = resolver.vocabItemByWordId.get(wordId);
                 Set<String> ownerItemIds = resolver.vocabItemIdsByWordId.getOrDefault(wordId, Collections.emptySet());
                 if (ci != null && ex.getAudio() != null && ex.getAudio().getId() != null) {
                     ResolvedIssueTarget target = new ResolvedIssueTarget(
-                            ci.getId(), "VOCAB_WORD", wordId, ci.getTitle(), ci.getSectionCode());
+                            ci.getId(), "VOCAB_WORD", wordId, ci.getTitle(), ci.getSectionCode(), formatVocabLabel(word));
                     registerMediaForWord(resolver, ex.getAudio(), target, ownerItemIds);
                 }
             }
@@ -187,16 +203,38 @@ public final class ModerationTargetResolver {
         }
     }
 
+    private static String formatVocabLabel(VocabWord word) {
+        if (word == null || word.getWord() == null || word.getWord().isBlank()) return null;
+        return "Từ: \"" + word.getWord().trim() + "\"";
+    }
+
+    private String formatQuestionLabel(Question q) {
+        if (q == null) return null;
+        int idx = questionOrderById.getOrDefault(q.getId(), 0);
+        String base = idx > 0 ? ("Câu #" + idx) : "Câu hỏi";
+        if (q.getSourceVocabWord() != null && q.getSourceVocabWord().getWord() != null
+                && !q.getSourceVocabWord().getWord().isBlank()) {
+            return base + " (\"" + q.getSourceVocabWord().getWord().trim() + "\")";
+        }
+        return base;
+    }
+
+    private String formatPassageLabel(Passage p) {
+        if (p == null) return null;
+        int idx = passageOrderById.getOrDefault(p.getId(), 0);
+        return idx > 0 ? ("Đoạn văn #" + idx) : "Đoạn văn";
+    }
+
     public ResolvedIssueTarget resolve(ModerationIssue mi) {
         if (mi == null) {
-            return new ResolvedIssueTarget(null, null, null, null, null);
+            return new ResolvedIssueTarget(null, null, null, null, null, null);
         }
         return resolve(mi.getTargetType(), mi.getTargetId(), mi.getRuleId());
     }
 
     public ResolvedIssueTarget resolve(RuleIssue ri) {
         if (ri == null) {
-            return new ResolvedIssueTarget(null, null, null, null, null);
+            return new ResolvedIssueTarget(null, null, null, null, null, null);
         }
         return resolve(ri.getTargetType(), ri.getTargetId(), ri.getRuleId());
     }
@@ -205,7 +243,7 @@ public final class ModerationTargetResolver {
         String targetType = rawTargetType != null ? rawTargetType.trim().toUpperCase() : "";
 
         if ("COURSE".equals(targetType)) {
-            return new ResolvedIssueTarget(null, "COURSE", courseId, "Thông tin chung khóa học", null);
+            return new ResolvedIssueTarget(null, "COURSE", courseId, "Thông tin chung khóa học", null, null);
         }
         if ("ITEM".equals(targetType) && targetId != null) {
             ContentItem item = itemById.get(targetId);
@@ -214,27 +252,32 @@ public final class ModerationTargetResolver {
                     "ITEM",
                     targetId,
                     item != null ? item.getTitle() : null,
-                    item != null ? item.getSectionCode() : null
+                    item != null ? item.getSectionCode() : null,
+                    null
             );
         }
         if ("QUESTION".equals(targetType) && targetId != null) {
             Question q = questionById.get(targetId);
             ContentItem ci = q != null ? q.getContentItem() : null;
             if (ci != null) {
-                return new ResolvedIssueTarget(ci.getId(), "QUESTION", targetId, ci.getTitle(), ci.getSectionCode());
+                return new ResolvedIssueTarget(
+                        ci.getId(), "QUESTION", targetId, ci.getTitle(), ci.getSectionCode(), formatQuestionLabel(q));
             }
         }
         if ("PASSAGE".equals(targetType) && targetId != null) {
             Passage p = passageById.get(targetId);
             ContentItem ci = p != null ? p.getContentItem() : null;
             if (ci != null) {
-                return new ResolvedIssueTarget(ci.getId(), "PASSAGE", targetId, ci.getTitle(), ci.getSectionCode());
+                return new ResolvedIssueTarget(
+                        ci.getId(), "PASSAGE", targetId, ci.getTitle(), ci.getSectionCode(), formatPassageLabel(p));
             }
         }
         if (("VOCAB_WORD".equals(targetType) || "VOCAB".equals(targetType)) && targetId != null) {
             ContentItem ci = vocabItemByWordId.get(targetId);
+            VocabWord w = vocabWordById.get(targetId);
             if (ci != null) {
-                return new ResolvedIssueTarget(ci.getId(), "VOCAB_WORD", targetId, ci.getTitle(), ci.getSectionCode());
+                return new ResolvedIssueTarget(
+                        ci.getId(), "VOCAB_WORD", targetId, ci.getTitle(), ci.getSectionCode(), formatVocabLabel(w));
             }
         }
         if ("MEDIA".equals(targetType) && targetId != null) {
@@ -252,12 +295,16 @@ public final class ModerationTargetResolver {
             String title = first != null
                     ? first.getTitle()
                     : (group != null ? group.getTitle() : null);
+            String groupLabel = group != null && group.getTitle() != null && !group.getTitle().isBlank()
+                    ? ("Nhóm: \"" + group.getTitle() + "\"")
+                    : null;
             return new ResolvedIssueTarget(
                     first != null ? first.getId() : null,
                     "GROUP",
                     targetId,
                     title,
-                    sec
+                    sec,
+                    groupLabel
             );
         }
         if ("SECTION".equals(targetType) && targetId != null) {
@@ -268,10 +315,11 @@ public final class ModerationTargetResolver {
                     "SECTION",
                     upperSec,
                     best != null ? best.getTitle() : null,
-                    upperSec
+                    upperSec,
+                    null
             );
         }
-        return new ResolvedIssueTarget(null, targetType.isEmpty() ? null : targetType, targetId, null, null);
+        return new ResolvedIssueTarget(null, targetType.isEmpty() ? null : targetType, targetId, null, null, null);
     }
 
     /**

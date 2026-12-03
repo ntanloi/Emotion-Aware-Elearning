@@ -17,6 +17,7 @@ export default function VocabSetEditor({ item }) {
   const [searchParams] = useSearchParams()
   const anchorType = (searchParams.get('anchorType') || '').toUpperCase()
   const anchorId = searchParams.get('anchorId')
+  const focusRule = searchParams.get('focusRule')
   const focusWord = searchParams.get('focusWord')
   const focusTs = searchParams.get('focusTs')
 
@@ -154,7 +155,9 @@ export default function VocabSetEditor({ item }) {
                   }}
                 >
                   <AlertCircle size={13} />
-                  <span>Từ vựng cần kiểm tra / sửa đổi</span>
+                  <span>
+                    Từ vựng cần kiểm tra / sửa đổi{focusRule ? ` (${focusRule})` : ''}
+                  </span>
                 </div>
               )}
               <div className="vocab-tile-card-body">

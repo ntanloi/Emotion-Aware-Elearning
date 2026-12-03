@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -24,33 +24,20 @@ import {
  */
 export default function CourseRejectDetailModal({ isOpen, course, onClose, onGoEdit }) {
   const navigate = useNavigate()
-  const [contentItems, setContentItems] = useState([])
 
-  const { data: structuredIssues = [] } = useQuery({
+  const { data: structuredIssues = [], isLoading: loadingStructured } = useQuery({
     queryKey: ['teacher-rejection-issues', course?.id],
     queryFn: () => getCourseRejectionIssues(course.id).catch(() => []),
     enabled: Boolean(isOpen && course?.id),
     staleTime: 30_000,
   })
 
-  // Tải danh sách hoạt động trong khóa học để liên kết chính xác tên bài học với ID
-  useEffect(() => {
-    if (!isOpen || !course?.id) return
-    let active = true
-    listContentItems(course.id)
-      .then((items) => {
-        if (active && Array.isArray(items)) {
-          setContentItems(items)
-        }
-      })
-      .catch((err) => {
-        console.warn('Không thể nạp danh sách bài học của khóa học:', err)
-      })
-
-    return () => {
-      active = false
-    }
-  }, [isOpen, course?.id])
+  const { data: contentItems = [], isLoading: loadingItems } = useQuery({
+    queryKey: ['teacher-course-content-items', course?.id],
+    queryFn: () => listContentItems(course.id).catch(() => []),
+    enabled: Boolean(isOpen && course?.id),
+    staleTime: 30_000,
+  })
 
   const parsed = useMemo(() => parseRejectReason(course?.rejectReason), [course?.rejectReason])
 
@@ -342,22 +329,27 @@ export default function CourseRejectDetailModal({ isOpen, course, onClose, onGoE
                             color: '#0284c7',
                             background: '#f0f9ff',
                             border: '1px solid #bae6fd',
-                            padding: '3px 9px',
+                            padding: '4px 9px',
                             borderRadius: 6,
+                            maxWidth: '100%',
                             transition: 'all 0.15s ease',
                           }}
                         >
                           {target.targetType === 'ITEM' ? (
-                            <Pencil size={11} />
+                            <Pencil size={11} style={{ flexShrink: 0 }} />
                           ) : target.targetType === 'COURSE_SETTINGS' ? (
-                            <Settings size={11} />
+                            <Settings size={11} style={{ flexShrink: 0 }} />
                           ) : target.targetType === 'SECTION' || target.targetType === 'GROUP' ? (
-                            <Folder size={11} />
+                            <Folder size={11} style={{ flexShrink: 0 }} />
                           ) : (
-                            <ExternalLink size={11} />
+                            <ExternalLink size={11} style={{ flexShrink: 0 }} />
                           )}
-                          <span>{target.jumpLabel}</span>
-                          <ChevronRight size={12} />
+                          <span style={{ wordBreak: 'break-word' }}>
+                            {(loadingStructured || loadingItems) && target.targetType !== 'ITEM'
+                              ? 'Đang định vị vị trí sửa...'
+                              : target.jumpLabel}
+                          </span>
+                          <ChevronRight size={12} style={{ flexShrink: 0 }} />
                         </div>
                       </div>
 
