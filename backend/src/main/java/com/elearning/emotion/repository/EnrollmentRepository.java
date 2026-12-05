@@ -13,14 +13,18 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, String> 
     Optional<Enrollment> findByUserIdAndCourseId(String userId, String courseId);
     boolean existsByUserIdAndCourseId(String userId, String courseId);
 
-    @Query("SELECT e FROM Enrollment e WHERE e.course.teacher.id = :teacherId ORDER BY e.enrolledAt DESC")
+    @Query("SELECT e FROM Enrollment e WHERE e.course.teacher.id = :teacherId AND e.user.id <> :teacherId ORDER BY e.enrolledAt DESC")
     List<Enrollment> findByTeacherIdOrderByEnrolledAtDesc(@Param("teacherId") String teacherId);
 
-    @Query("SELECT COUNT(DISTINCT e.user.id) FROM Enrollment e WHERE e.course.teacher.id = :teacherId")
+    @Query("SELECT COUNT(DISTINCT e.user.id) FROM Enrollment e WHERE e.course.teacher.id = :teacherId AND e.user.id <> :teacherId")
     long countDistinctStudentsByTeacherId(@Param("teacherId") String teacherId);
 
-    long countByCourseId(String courseId);
+    @Query("SELECT COUNT(e) FROM Enrollment e WHERE e.course.id = :courseId AND (e.course.teacher IS NULL OR e.user.id <> e.course.teacher.id)")
+    long countByCourseId(@Param("courseId") String courseId);
 
-    @Query("SELECT e.user.id, COUNT(e) FROM Enrollment e WHERE e.user.id IN :userIds GROUP BY e.user.id")
+    @Query("SELECT COUNT(e) FROM Enrollment e WHERE e.course.teacher IS NULL OR e.user.id <> e.course.teacher.id")
+    long countAllStudentEnrollments();
+
+    @Query("SELECT e.user.id, COUNT(e) FROM Enrollment e WHERE e.user.id IN :userIds AND (e.course.teacher IS NULL OR e.user.id <> e.course.teacher.id) GROUP BY e.user.id")
     List<Object[]> countEnrollmentsByUserIds(@Param("userIds") List<String> userIds);
 }

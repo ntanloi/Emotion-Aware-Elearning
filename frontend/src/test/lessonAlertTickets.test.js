@@ -12,6 +12,7 @@ import {
   mergeTicketsAndAlerts,
   sortCoursesWithQualityPriority,
   getEnrollActionState,
+  isCourseOwner,
   resolveTicketVideoPlayback,
 } from '../features/shared/utils/lessonAlertTicketHelpers.js'
 
@@ -91,6 +92,38 @@ test('getEnrollActionState preserves learning for enrolled users on SUSPENDED co
   assert.equal(getEnrollActionState({ isEnrolled: false, course: { status: 'PUBLISHED', enrollmentBlocked: true, price: 500000 } }), 'ENROLLMENT_BLOCKED')
   assert.equal(getEnrollActionState({ isEnrolled: false, course: { status: 'PUBLISHED', enrollmentBlocked: false, price: 0 } }), 'ENROLL_FREE')
   assert.equal(getEnrollActionState({ isEnrolled: false, course: { status: 'PUBLISHED', enrollmentBlocked: false, price: 500000 } }), 'PAY_AND_ENROLL')
+})
+
+test('isCourseOwner and getEnrollActionState allow teacher owners direct LEARN access without registration or payment', () => {
+  const teacherUser = { id: 'teacher-1', role: 'TEACHER' }
+  const otherTeacher = { id: 'teacher-2', role: 'TEACHER' }
+  const studentWithSameId = { id: 'teacher-1', role: 'STUDENT' }
+
+  const publishedPaid = { id: 'c1', teacherId: 'teacher-1', status: 'PUBLISHED', price: 990000, enrollmentBlocked: false }
+  const publishedBlocked = { id: 'c2', teacherId: 'teacher-1', status: 'PUBLISHED', price: 500000, enrollmentBlocked: true }
+  const publishedFree = { id: 'c3', teacherId: 'teacher-1', status: 'PUBLISHED', price: 0, enrollmentBlocked: false }
+
+  assert.equal(isCourseOwner(publishedPaid, teacherUser), true)
+  assert.equal(isCourseOwner(publishedPaid, otherTeacher), false)
+  assert.equal(isCourseOwner(publishedPaid, studentWithSameId), false)
+  assert.equal(isCourseOwner(publishedPaid, null), false)
+
+  assert.equal(
+    getEnrollActionState({ isEnrolled: false, course: publishedPaid, isOwner: isCourseOwner(publishedPaid, teacherUser) }),
+    'LEARN',
+  )
+  assert.equal(
+    getEnrollActionState({ isEnrolled: false, course: publishedBlocked, currentUserId: 'teacher-1', currentUserRole: 'TEACHER' }),
+    'LEARN',
+  )
+  assert.equal(
+    getEnrollActionState({ isEnrolled: false, course: publishedFree, isOwner: isCourseOwner(publishedFree, teacherUser) }),
+    'LEARN',
+  )
+  assert.equal(
+    getEnrollActionState({ isEnrolled: false, course: publishedPaid, currentUserId: 'teacher-2', currentUserRole: 'TEACHER' }),
+    'PAY_AND_ENROLL',
+  )
 })
 
 test('getAlertTotalStudents and isAlertTicketEligible support Jackson lowercase nstudents serialization', () => {

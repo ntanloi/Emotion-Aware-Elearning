@@ -43,11 +43,11 @@ public class LiveMetricsService {
             return new LiveSnapshotDto(now, Collections.emptyList());
         }
 
-        // 1. Lọc các phiên đang hoạt động trong 15s gần nhất
+        // 1. Lọc các phiên đang hoạt động trong 15s gần nhất (loại trừ giảng viên sở hữu khóa học)
         List<SessionSlidingWindowCache.SessionMemoryState> activeSessions = new ArrayList<>();
         for (String sid : sessionIds) {
             SessionSlidingWindowCache.SessionMemoryState state = slidingWindowCache.get(sid);
-            if (state != null && state.getLastFrameAt() != null) {
+            if (state != null && state.getLastFrameAt() != null && !Objects.equals(teacherId, state.getUserId())) {
                 long secSinceLastFrame = Duration.between(state.getLastFrameAt(), now).getSeconds();
                 if (secSinceLastFrame <= ACTIVE_FRAME_WINDOW_SECONDS && !"FINISHED".equals(state.getStatus()) && !"ABANDONED".equals(state.getStatus())) {
                     activeSessions.add(state);

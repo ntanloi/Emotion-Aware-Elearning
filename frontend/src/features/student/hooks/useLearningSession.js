@@ -33,6 +33,7 @@ export function useLearningSession(contentItemId) {
 
   /** Tạo phiên (chỉ 1 lần cho mỗi bài). Gọi lại sẽ trả về cùng 1 promise. */
   const start = useCallback(() => {
+    if (!contentItemId) return Promise.resolve(null)
     if (startPromiseRef.current) return startPromiseRef.current
     const p = sessionsApi
       .startSession(contentItemId)
@@ -54,6 +55,7 @@ export function useLearningSession(contentItemId) {
   const respondCameraPermission = useCallback(
     async (granted, consentVersion = 'v1.0') => {
       const s = await start()
+      if (!s) return null
       const data = await sessionsApi.setCameraPermission(s.id, granted, consentVersion)
       setSession(data)
       invalidateReports()

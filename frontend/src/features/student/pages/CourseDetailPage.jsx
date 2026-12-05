@@ -8,7 +8,8 @@ import CourseFeaturedReviews from '@student/components/CourseFeaturedReviews.jsx
 import CoursePreviewLessons from '@student/components/CoursePreviewLessons.jsx'
 import { resolveMediaUrl } from '@config/media.js'
 import Skeleton from '@shared/components/ui/Skeleton.jsx'
-import { getCourseQualityBadgeMeta } from '@shared/utils/lessonAlertTicketHelpers.js'
+import { getCourseQualityBadgeMeta, isCourseOwner } from '@shared/utils/lessonAlertTicketHelpers.js'
+import { useAuthStore } from '@auth/store/authStore.js'
 import {
   ChevronRight,
   Clock,
@@ -28,7 +29,9 @@ import {
 
 export default function CourseDetailPage() {
   const { courseId } = useParams()
+  const user = useAuthStore((s) => s.user)
   const { data: course, isLoading, isError, error } = useCourse(courseId)
+  const isOwner = isCourseOwner(course, user)
 
   if (isLoading) {
     return (
@@ -245,7 +248,24 @@ export default function CourseDetailPage() {
                 </div>
               )}
 
-              {course.enrollmentBlocked && course.status !== 'SUSPENDED' && (
+              {isOwner && (
+                <div
+                  style={{
+                    marginBottom: 12,
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: 'rgba(37, 99, 235, 0.08)',
+                    border: '1px solid rgba(37, 99, 235, 0.25)',
+                    color: '#1e40af',
+                    fontSize: 12.5,
+                    lineHeight: 1.45,
+                  }}
+                >
+                  Khóa học do bạn giảng dạy — vào học trực tiếp không cần đăng ký hay thanh toán (không tính vào số lượng học viên và báo cáo cảm xúc).
+                </div>
+              )}
+
+              {!isOwner && course.enrollmentBlocked && course.status !== 'SUSPENDED' && (
                 <div
                   style={{
                     marginBottom: 12,

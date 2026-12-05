@@ -201,8 +201,27 @@ export function sortCoursesWithQualityPriority(courses, sortKey = 'DEFAULT') {
   })
 }
 
-export function getEnrollActionState({ isEnrolled, course }) {
-  if (isEnrolled) return 'LEARN'
+export function isCourseOwner(course, user) {
+  if (!course?.teacherId || !user?.id) return false
+  if (user.role && user.role !== 'TEACHER') return false
+  return String(course.teacherId) === String(user.id)
+}
+
+export function getEnrollActionState({
+  isEnrolled,
+  course,
+  isOwner = false,
+  currentUserId = null,
+  currentUserRole = null,
+}) {
+  const ownerByUser = Boolean(
+    currentUserId &&
+      course?.teacherId &&
+      String(course.teacherId) === String(currentUserId) &&
+      (!currentUserRole || currentUserRole === 'TEACHER')
+  )
+  const owner = Boolean(isOwner || ownerByUser)
+  if (isEnrolled || owner) return 'LEARN'
   if (course?.status === 'SUSPENDED') return 'SUSPENDED_BLOCKED'
   if (course?.enrollmentBlocked) return 'ENROLLMENT_BLOCKED'
   const isFree = !course?.price || Number(course.price) <= 0

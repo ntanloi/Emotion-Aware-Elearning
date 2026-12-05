@@ -7,6 +7,9 @@ import EmotionTimelineBar from '@student/components/EmotionTimelineBar.jsx'
 import SessionSummaryModal from '@student/components/SessionSummaryModal.jsx'
 import RichTextViewer from '@shared/components/RichTextViewer.jsx'
 import { useLearningSession } from '@student/hooks/useLearningSession.js'
+import { useAuthStore } from '@auth/store/authStore.js'
+import { useCourse } from '@shared/hooks/useCourses.js'
+import { isCourseOwner as checkIsCourseOwner } from '@shared/utils/lessonAlertTicketHelpers.js'
 import { respondToSuggestion, getSessionSummary, restartAttempt } from '@student/api/emotions.js'
 import { recordVideoProgress } from '@student/api/progress.js'
 import AttemptBadge from '@student/components/AttemptBadge.jsx'
@@ -23,8 +26,14 @@ import { Play, Camera, ShieldCheck, Sparkles, Maximize2, Minimize2, Coffee, Chec
  * Props: contentItem: ContentItemDto (type=VIDEO_LECTURE)
  */
 export default function VideoLecturePlayer({ contentItem }) {
+  const currentUser = useAuthStore((s) => s.user)
+  const { data: fallbackCourse } = useCourse(
+    !contentItem?.courseTeacherId && contentItem?.courseId ? contentItem.courseId : null
+  )
+  const courseOwnerId = contentItem?.courseTeacherId || fallbackCourse?.teacherId
+  const isCourseOwner = checkIsCourseOwner({ teacherId: courseOwnerId }, currentUser)
   const { session, error, respondCameraPermission, pause, resume, finish } =
-    useLearningSession(contentItem.id)
+    useLearningSession(isCourseOwner ? null : contentItem.id)
   const [searchParams] = useSearchParams()
   const [playing, setPlaying] = useState(false)
   const videoRef = useRef(null)
@@ -119,21 +128,40 @@ export default function VideoLecturePlayer({ contentItem }) {
   // BỎ DỞ: đóng tab/thoát trang giữa lúc đang học -> báo cho backend biết (best-effort)
   useEffect(() => {
     const handleUnload = () => {
-      if (session && !finishedRef.current && (session.status === 'LEARNING' || session.status === 'PAUSED')) {
+      if (!isCourseOwner && session && !finishedRef.current && (session.status === 'LEARNING' || session.status === 'PAUSED')) {
         finish(true).catch(() => {})
       }
     }
     window.addEventListener('beforeunload', handleUnload)
     return () => window.removeEventListener('beforeunload', handleUnload)
-  }, [session, finish])
+  }, [isCourseOwner, session, finish])
 
   // Tạo phiên (nếu chưa có) + chuyển sang ĐANG HỌC. Chỉ chạy khi học viên bấm Play / bật-tắt camera.
   const handlePermissionResult = async (granted) => {
+    if (isCourseOwner) return
     await respondCameraPermission(granted)
   }
 
   // Khi học viên nhấn nút Play: Kiểm tra xem đã chọn quyền camera cho lượt này chưa (không ghi nhớ localStorage)
   const handlePlayRequest = () => {
+    if (isCourseOwner) {
+      setShowConsentModal(false)
+      setHasStartedLearning(true)
+      setPlaying(true)
+      if (videoRef.current && videoRef.current.paused) {
+        videoRef.current.play().catch(() => {})
+      } else if (iframeRef.current) {
+        try {
+          const win = iframeRef.current.contentWindow
+          win?.postMessage('{"event":"command","func":"playVideo","args":""}', '*')
+          win?.postMessage('{"method":"play"}', '*')
+        } catch (err) {
+          console.warn('Lỗi postMessage phát video iframe:', err)
+        }
+      }
+      return
+    }
+
     if (autoPausedRef.current) {
       if (videoRef.current && !videoRef.current.paused) {
         videoRef.current.pause()
@@ -343,10 +371,11 @@ export default function VideoLecturePlayer({ contentItem }) {
         durationSeconds: dur,
       }).catch(() => {})
     }
-    if (session?.status === 'LEARNING') await pause()
+    if (!isCourseOwner && session?.status === 'LEARNING') await pause()
   }
 
   const loadSessionSummary = async (sessionId) => {
+    if (isCourseOwner) return
     try {
       const summary = await getSessionSummary(sessionId)
       setSessionSummary(summary)
@@ -372,6 +401,7 @@ export default function VideoLecturePlayer({ contentItem }) {
         durationSeconds: dur,
       }).catch(() => {})
     }
+    if (isCourseOwner) return
     await finish(false)
     if (session?.id) {
       await loadSessionSummary(session.id)
@@ -556,6 +586,16 @@ export default function VideoLecturePlayer({ contentItem }) {
     autoPausedRef.current = false
     setFaceLost(false)
     setCameraChoice(null)
+    if (isCourseOwner) {
+      setShowConsentModal(false)
+      setHasStartedLearning(true)
+      setPlaying(true)
+      if (videoRef.current) {
+        videoRef.current.currentTime = 0
+        videoRef.current.play().catch(() => {})
+      }
+      return
+    }
     setHasStartedLearning(false)
     setShowConsentModal(true)
     if (videoRef.current) {
@@ -566,12 +606,12 @@ export default function VideoLecturePlayer({ contentItem }) {
 
   // Đếm giây tự động cho video iframe (YouTube/Google Drive) khi đang phát
   useEffect(() => {
-    if (session?.status !== 'LEARNING' || !playing) return
+    if ((!isCourseOwner && session?.status !== 'LEARNING') || !playing) return
     const timer = setInterval(() => {
       elapsedSecRef.current += 1
     }, 1000)
     return () => clearInterval(timer)
-  }, [session?.status, playing])
+  }, [isCourseOwner, session?.status, playing])
 
   // Chuyển đổi toàn màn hình ở cấp container .video-wrap
   // Giúp camera và badge phân tích cảm xúc AI hiển thị liên tục trên video, không bị ẩn như iframe native fullscreen
@@ -649,7 +689,7 @@ export default function VideoLecturePlayer({ contentItem }) {
   const isIframe = Boolean(contentItem.videoUrl && !isDirectVideo)
   const videoSourceUrl = isDirectVideo ? (driveDirectUrl || contentItem.videoUrl) : contentItem.videoUrl
 
-  if (error) {
+  if (error && !isCourseOwner) {
     return <p style={{ color: 'var(--bad)' }}>Không thể bắt đầu phiên học: {String(error.message || error)}</p>
   }
 
@@ -657,7 +697,7 @@ export default function VideoLecturePlayer({ contentItem }) {
 
   return (
     <div>
-      {sessionConflictMessage && (
+      {sessionConflictMessage && !isCourseOwner && (
         <div className="session-conflict-banner">
           <UserX size={18} />
           <span>{sessionConflictMessage}</span>
@@ -666,7 +706,16 @@ export default function VideoLecturePlayer({ contentItem }) {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
         <h2 style={{ margin: 0 }}>{contentItem.title}</h2>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <AttemptBadge attempt={attemptInfo} onRestart={handleRestartAttempt} />
+          {isCourseOwner ? (
+            <div
+              className="video-lecture-complete-pill pending"
+              title="Giảng viên xem khóa học của chính mình không ghi nhận cảm xúc hay tính vào số học viên"
+            >
+              <span>Chế độ giảng viên • Không ghi nhận cảm xúc</span>
+            </div>
+          ) : (
+            <AttemptBadge attempt={attemptInfo} onRestart={handleRestartAttempt} />
+          )}
           {isVideoCompleted ? (
             <div className="video-lecture-complete-pill done">
               <CheckCircle2 size={15} />
@@ -770,7 +819,7 @@ export default function VideoLecturePlayer({ contentItem }) {
         )}
 
         {/* Hộp thoại hỏi ý kiến bật Camera khi nhấn Play */}
-        {showConsentModal && renderOverlay(
+        {!isCourseOwner && showConsentModal && renderOverlay(
           <div
             className={`camera-consent-modal-backdrop is-dismissible${overlayAsSheet ? ' is-mobile-sheet' : ''}`}
             onClick={(e) => {
@@ -861,7 +910,7 @@ export default function VideoLecturePlayer({ contentItem }) {
           </div>
         )}
 
-        {session && session.status !== 'FINISHED' && session.status !== 'ABANDONED' && (
+        {!isCourseOwner && session && session.status !== 'FINISHED' && session.status !== 'ABANDONED' && (
           <EmotionCameraCapture
             sessionId={session.id}
             active={Boolean((playing || faceLost) && hasStartedLearning && session?.status !== 'PAUSED' && session?.status !== 'FINISHED')}
@@ -887,7 +936,7 @@ export default function VideoLecturePlayer({ contentItem }) {
       <div className="flex-row mt-16" style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {/* Chỉ báo trạng thái camera dạng chấm nhỏ, bấm để bật/tắt */}
-          {session && (
+          {!isCourseOwner && session && (
             <button
               type="button"
               className="btn secondary sm"
@@ -916,7 +965,7 @@ export default function VideoLecturePlayer({ contentItem }) {
           )}
 
           {/* Toggle mở nhịp độ cảm xúc khi cần (mặc định ẩn) */}
-          {hasStartedLearning && timelineEvents.length > 0 && (
+          {!isCourseOwner && hasStartedLearning && timelineEvents.length > 0 && (
             <button
               type="button"
               className="btn sm"
@@ -950,7 +999,7 @@ export default function VideoLecturePlayer({ contentItem }) {
             {isFullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}
           </button>
 
-          {session && session.status !== 'FINISHED' && session.status !== 'ABANDONED' && (
+          {!isCourseOwner && session && session.status !== 'FINISHED' && session.status !== 'ABANDONED' && (
             <button
               type="button"
               className="btn primary sm"
@@ -965,7 +1014,7 @@ export default function VideoLecturePlayer({ contentItem }) {
       </div>
 
       {/* Dòng thời gian cảm xúc bài giảng - chỉ hiện khi người học chủ động xem */}
-      {hasStartedLearning && showAiTimeline && (
+      {!isCourseOwner && hasStartedLearning && showAiTimeline && (
         <div style={{ marginTop: 14 }}>
           <EmotionTimelineBar
             timelineEvents={timelineEvents}
@@ -977,12 +1026,14 @@ export default function VideoLecturePlayer({ contentItem }) {
       )}
 
       {/* Giai đoạn 8: Modal báo cáo tổng kết buổi học khi hoàn tất video */}
-      <SessionSummaryModal
-        isOpen={showSummaryModal}
-        onClose={() => setShowSummaryModal(false)}
-        summary={sessionSummary}
-        onReplay={handleReplayVideo}
-      />
+      {!isCourseOwner && (
+        <SessionSummaryModal
+          isOpen={showSummaryModal}
+          onClose={() => setShowSummaryModal(false)}
+          summary={sessionSummary}
+          onReplay={handleReplayVideo}
+        />
+      )}
     </div>
   )
 }

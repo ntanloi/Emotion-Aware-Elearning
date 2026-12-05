@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
-import { BookOpen, Star, User } from 'lucide-react'
+import { BookOpen, Play, Star, User } from 'lucide-react'
 import { resolveMediaUrl } from '@config/media.js'
-import { getCourseQualityBadgeMeta } from '@shared/utils/lessonAlertTicketHelpers.js'
+import { useAuthStore } from '@auth/store/authStore.js'
+import { getCourseQualityBadgeMeta, isCourseOwner } from '@shared/utils/lessonAlertTicketHelpers.js'
 
 function formatVnd(value) {
   if (value == null) return null
@@ -18,6 +19,8 @@ function stripHtml(html) {
  * Hiển thị: ảnh bìa + giá + giảm giá + level badge.
  */
 export default function CourseCard({ course }) {
+  const user = useAuthStore((s) => s.user)
+  const isOwner = isCourseOwner(course, user)
   const hasDiscount = course.originalPrice && course.price && Number(course.originalPrice) > Number(course.price)
   const discountPercent = hasDiscount
     ? Math.round((1 - Number(course.price) / Number(course.originalPrice)) * 100)
@@ -55,6 +58,20 @@ export default function CourseCard({ course }) {
               {course.level && (
                 <span className="badge" style={{ background: 'var(--info-soft)', color: 'var(--info)', fontSize: '12px', padding: '2px 8px' }}>
                   {course.level}
+                </span>
+              )}
+              {isOwner && (
+                <span
+                  className="badge"
+                  style={{
+                    background: '#dbeafe',
+                    color: '#1d4ed8',
+                    fontSize: '11px',
+                    padding: '2px 7px',
+                    fontWeight: 600,
+                  }}
+                >
+                  Khóa học của bạn
                 </span>
               )}
               {(() => {
@@ -115,7 +132,21 @@ export default function CourseCard({ course }) {
           
           <div className="course-footer">
             <div className="price-row">
-              {course.price ? (
+              {isOwner ? (
+                <span
+                  className="price-current"
+                  style={{
+                    color: 'var(--color-primary, #2563eb)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: '13.5px',
+                  }}
+                >
+                  <Play size={13} fill="currentColor" />
+                  Vào học ngay
+                </span>
+              ) : course.price ? (
                 <>
                   <span className="price-current">{formatVnd(course.price)}</span>
                   {hasDiscount && (

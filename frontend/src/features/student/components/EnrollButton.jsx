@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { Play, Sparkles, CreditCard } from 'lucide-react'
 import { useIsEnrolled, useEnroll } from '@student/hooks/useEnroll.js'
 import { useAuthStore } from '@auth/store/authStore.js'
+import { useCourse } from '@shared/hooks/useCourses.js'
 import WalletCheckoutModal from '@student/components/WalletCheckoutModal.jsx'
-import { getEnrollActionState } from '@shared/utils/lessonAlertTicketHelpers.js'
+import { getEnrollActionState, isCourseOwner } from '@shared/utils/lessonAlertTicketHelpers.js'
 
 /**
  * EnrollButton — Xử lý logic đăng ký khóa học:
@@ -15,14 +16,23 @@ import { getEnrollActionState } from '@shared/utils/lessonAlertTicketHelpers.js'
  */
 export default function EnrollButton({ course, courseId, className = "btn" }) {
   const targetId = course?.id || courseId
+  const { data: fetchedCourse } = useCourse(!course && targetId ? targetId : null)
+  const resolvedCourse = course || fetchedCourse
   const isEnrolled = useIsEnrolled(targetId)
   const enrollMutation = useEnroll(targetId)
   const navigate = useNavigate()
-  const { isAuthenticated } = useAuthStore()
+  const { isAuthenticated, user } = useAuthStore()
   const [showPaymentModal, setShowPaymentModal] = useState(false)
 
-  const isFree = !course?.price || Number(course.price) <= 0
-  const actionState = getEnrollActionState({ isEnrolled, course })
+  const isFree = !resolvedCourse?.price || Number(resolvedCourse.price) <= 0
+  const isOwner = isCourseOwner(resolvedCourse, user)
+  const actionState = getEnrollActionState({
+    isEnrolled,
+    course: resolvedCourse,
+    isOwner,
+    currentUserId: user?.id,
+    currentUserRole: user?.role,
+  })
 
   if (actionState === 'LEARN') {
     return (
@@ -92,10 +102,10 @@ export default function EnrollButton({ course, courseId, className = "btn" }) {
         )}
       </button>
 
-      {showPaymentModal && course && (
+      {showPaymentModal && resolvedCourse && (
         <WalletCheckoutModal
-          course={course}
-          holdsReward={Boolean(course.price && Number(course.price) > 0)}
+          course={resolvedCourse}
+          holdsReward={Boolean(resolvedCourse.price && Number(resolvedCourse.price) > 0)}
           onClose={() => setShowPaymentModal(false)}
           onSuccess={() => setShowPaymentModal(false)}
         />

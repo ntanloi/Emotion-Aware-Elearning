@@ -207,6 +207,9 @@ public class EmotionIngestService {
                     && session.getContentItem().getCourse().getTeacher() != null)
                     ? session.getContentItem().getCourse().getTeacher().getId() : null;
             String sessionUserId = session.getUser() != null ? session.getUser().getId() : userId;
+            if (teacherId != null && teacherId.equals(sessionUserId)) {
+                throw new SecurityException("Khong ghi nhan du lieu cam xuc cho giang vien trong khoa hoc cua chinh minh");
+            }
 
             state.initMetadata(sessionId, sessionUserId, contentItemId, courseId, teacherId, session.getStatus());
             if (teacherId != null) {
@@ -215,6 +218,9 @@ public class EmotionIngestService {
         } else {
             if (userId == null || !userId.equals(state.getUserId())) {
                 throw new SecurityException("Ban khong co quyen gui du lieu cam xuc cho phien hoc nay");
+            }
+            if (state.getTeacherId() != null && state.getTeacherId().equals(userId)) {
+                throw new SecurityException("Khong ghi nhan du lieu cam xuc cho giang vien trong khoa hoc cua chinh minh");
             }
             if ("FINISHED".equals(state.getStatus()) || "ABANDONED".equals(state.getStatus())) {
                 throw new IllegalStateException("Phiên học đã kết thúc, không thể gửi thêm dữ liệu cảm xúc");

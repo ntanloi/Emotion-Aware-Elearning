@@ -20,6 +20,7 @@ public interface AdaptiveSuggestionRepository extends JpaRepository<AdaptiveSugg
     @org.springframework.data.jpa.repository.Query(
         "SELECT COUNT(DISTINCT a.session.user.id) FROM AdaptiveSuggestion a " +
         "WHERE a.session.contentItem.id = :contentItemId " +
+        "AND (a.session.contentItem.course.teacher IS NULL OR a.session.user.id <> a.session.contentItem.course.teacher.id) " +
         "AND a.wasAccepted = true " +
         "AND a.triggerType = 'CONFUSED' " +
         "AND a.videoSegmentStart < :endSec AND a.videoSegmentEnd > :startSec"

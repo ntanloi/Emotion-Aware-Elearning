@@ -51,13 +51,16 @@ public interface SessionBucketStatsRepository extends JpaRepository<SessionBucke
     }
 
     @Query(value = """
-        SELECT user_id AS userId, bucket_index AS bucketIndex,
-               SUM(n_total) AS total, SUM(n_confused) AS confused,
-               SUM(n_bored) AS bored, SUM(n_noface) AS noFace
-        FROM session_bucket_stats
-        WHERE content_item_id = :contentItemId
-        GROUP BY user_id, bucket_index
-        ORDER BY user_id, bucket_index
+        SELECT sbs.user_id AS userId, sbs.bucket_index AS bucketIndex,
+               SUM(sbs.n_total) AS total, SUM(sbs.n_confused) AS confused,
+               SUM(sbs.n_bored) AS bored, SUM(sbs.n_noface) AS noFace
+        FROM session_bucket_stats sbs
+        JOIN content_items c ON sbs.content_item_id = c.id
+        JOIN courses co ON c.course_id = co.id
+        WHERE sbs.content_item_id = :contentItemId
+          AND (co.teacher_id IS NULL OR sbs.user_id <> co.teacher_id)
+        GROUP BY sbs.user_id, sbs.bucket_index
+        ORDER BY sbs.user_id, sbs.bucket_index
         """, nativeQuery = true)
     List<StudentBucketRow> findStudentBuckets(@Param("contentItemId") String contentItemId);
 
@@ -88,19 +91,22 @@ public interface SessionBucketStatsRepository extends JpaRepository<SessionBucke
     );
 
     @Query(value = """
-        SELECT bucket_index AS bucketIndex,
-               COUNT(DISTINCT user_id) AS studentCount,
-               SUM(n_total) AS totalSamples,
-               SUM(n_confused) AS confusedCount,
-               SUM(n_bored) AS boredCount,
-               SUM(n_engaged) AS engagedCount,
-               SUM(n_interested) AS interestedCount,
-               SUM(n_neutral) AS neutralCount,
-               SUM(n_noface) AS noFaceCount
-        FROM session_bucket_stats
-        WHERE content_item_id = :contentItemId
-        GROUP BY bucket_index
-        ORDER BY bucket_index ASC
+        SELECT s.bucket_index AS bucketIndex,
+               COUNT(DISTINCT s.user_id) AS studentCount,
+               SUM(s.n_total) AS totalSamples,
+               SUM(s.n_confused) AS confusedCount,
+               SUM(s.n_bored) AS boredCount,
+               SUM(s.n_engaged) AS engagedCount,
+               SUM(s.n_interested) AS interestedCount,
+               SUM(s.n_neutral) AS neutralCount,
+               SUM(s.n_noface) AS noFaceCount
+        FROM session_bucket_stats s
+        JOIN content_items c ON s.content_item_id = c.id
+        JOIN courses co ON c.course_id = co.id
+        WHERE s.content_item_id = :contentItemId
+          AND (co.teacher_id IS NULL OR s.user_id <> co.teacher_id)
+        GROUP BY s.bucket_index
+        ORDER BY s.bucket_index ASC
         """, nativeQuery = true)
     List<BucketAggProjection> aggregateByContentItemId(@Param("contentItemId") String contentItemId);
 
@@ -180,6 +186,7 @@ public interface SessionBucketStatsRepository extends JpaRepository<SessionBucke
         JOIN content_items c ON s.content_item_id = c.id
         JOIN courses co ON c.course_id = co.id
         WHERE co.teacher_id = :teacherId
+          AND s.user_id <> co.teacher_id
         """, nativeQuery = true)
     SessionTotalsProjection getTotalsByTeacherId(@Param("teacherId") String teacherId);
 
@@ -194,6 +201,7 @@ public interface SessionBucketStatsRepository extends JpaRepository<SessionBucke
         JOIN content_items c ON s.content_item_id = c.id
         JOIN courses co ON c.course_id = co.id
         WHERE co.teacher_id = :teacherId
+          AND s.user_id <> co.teacher_id
         GROUP BY s.content_item_id
         """, nativeQuery = true)
     List<LessonFocusTotalsProjection> getFocusTotalsByLessonForTeacher(@Param("teacherId") String teacherId);
