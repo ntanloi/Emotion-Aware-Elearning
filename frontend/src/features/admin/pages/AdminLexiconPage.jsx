@@ -3,6 +3,7 @@ import * as adminApi from '@admin/api/admin.js'
 import AdminPageHeader from '@admin/components/ui/AdminPageHeader.jsx'
 import Modal from '@shared/components/ui/Modal.jsx'
 import { useToast, useConfirm } from '@admin/context/AdminUIContext.jsx'
+import { validateRegexPattern } from '@shared/utils/validators.js'
 import './admin-theme.css'
 import {
   Search,
@@ -166,6 +167,7 @@ export default function AdminLexiconPage() {
     note: '',
   })
   const [regexError, setRegexError] = useState(null)
+  const [patternTouched, setPatternTouched] = useState(false)
 
   // Debounce tìm kiếm
   useEffect(() => {
@@ -176,19 +178,14 @@ export default function AdminLexiconPage() {
     return () => clearTimeout(timer)
   }, [keyword])
 
-  // Kiểm tra tính hợp lệ của Regex khi nhập trong modal
+  // Kiểm tra tính hợp lệ của Regex sau khi đã blur ô nhập
   useEffect(() => {
-    if (formData.matchType === 'REGEX' && formData.pattern) {
-      try {
-        new RegExp(formData.pattern, 'ui')
-        setRegexError(null)
-      } catch (err) {
-        setRegexError(err.message)
-      }
-    } else {
+    if (!patternTouched || formData.matchType !== 'REGEX') {
       setRegexError(null)
+      return
     }
-  }, [formData.pattern, formData.matchType])
+    setRegexError(validateRegexPattern(formData.pattern) || null)
+  }, [formData.pattern, formData.matchType, patternTouched])
 
   // Tải thống kê
   const loadStats = useCallback(async () => {
@@ -307,6 +304,7 @@ export default function AdminLexiconPage() {
       note: '',
     })
     setRegexError(null)
+    setPatternTouched(false)
     setModalOpen(true)
   }
 
@@ -323,6 +321,7 @@ export default function AdminLexiconPage() {
       note: item.note || '',
     })
     setRegexError(null)
+    setPatternTouched(false)
     setModalOpen(true)
   }
 
@@ -332,7 +331,9 @@ export default function AdminLexiconPage() {
       toast.warning('Vui lòng nhập từ khóa hoặc mẫu regex')
       return
     }
-    if (regexError) {
+    const rxErr = formData.matchType === 'REGEX' ? validateRegexPattern(formData.pattern) : ''
+    if (rxErr) {
+      setPatternTouched(true)
       toast.error('Cú pháp Regex chưa hợp lệ, vui lòng kiểm tra lại')
       return
     }
@@ -1279,16 +1280,18 @@ export default function AdminLexiconPage() {
                   placeholder={formData.matchType === 'REGEX' ? 'ví dụ: (?<!\\d)0\\d{9}(?!\\d)' : 'ví dụ: cờ bạc online'}
                   value={formData.pattern}
                   onChange={(e) => setFormData({ ...formData, pattern: e.target.value })}
+                  onBlur={() => setPatternTouched(true)}
+                  aria-invalid={patternTouched && Boolean(regexError) ? 'true' : undefined}
                   required
                 />
 
                 {/* Live Regex Validation Feedback */}
-                {formData.matchType === 'REGEX' && formData.pattern && (
+                {patternTouched && formData.matchType === 'REGEX' && formData.pattern && (
                   <div className={`regex-validator-box ${regexError ? 'invalid' : 'valid'}`}>
                     {regexError ? (
                       <>
                         <AlertCircle size={14} />
-                        <span>Cú pháp Regex lỗi: {regexError}</span>
+                        <span>{regexError}</span>
                       </>
                     ) : (
                       <>

@@ -5,8 +5,8 @@ import * as authApi from '@auth/api/auth.js'
 import {
   FULL_NAME_MAX_LENGTH,
   validateFullName,
-  validateFullNameOnChange,
 } from '@auth/utils/fullNameValidation.js'
+import { validateOtp } from '@shared/utils/validators.js'
 import {
   GraduationCap,
   User,
@@ -43,6 +43,7 @@ export default function RegisterPage() {
   // Quản lý các bước xác thực Email bằng OTP: 'INFO' | 'OTP'
   const [step, setStep] = useState('INFO')
   const [otp, setOtp] = useState('')
+  const [otpError, setOtpError] = useState('')
   const [countdown, setCountdown] = useState(0)
   const [sendingOtp, setSendingOtp] = useState(false)
 
@@ -65,7 +66,7 @@ export default function RegisterPage() {
     const value = e.target.value
     setForm((prev) => ({ ...prev, fullName: value }))
     if (isComposingRef.current) return
-    setFullNameError(validateFullNameOnChange(value, fullNameTouched))
+    if (fullNameTouched) setFullNameError(validateFullName(value))
   }
 
   const handleFullNameBlur = () => {
@@ -111,6 +112,7 @@ export default function RegisterPage() {
       if (res.devOtp) {
         setOtp(res.devOtp)
       }
+      setOtpError('')
       setStep('OTP')
       setCountdown(60)
     } catch (err) {
@@ -135,8 +137,9 @@ export default function RegisterPage() {
       setStep('INFO')
       return
     }
-    if (!otp.trim() || otp.trim().length < 4) {
-      setError('Vui lòng nhập đầy đủ mã OTP đã nhận qua Gmail')
+    const otpErr = validateOtp(otp)
+    if (otpErr) {
+      setOtpError(otpErr)
       return
     }
 
@@ -442,7 +445,7 @@ export default function RegisterPage() {
 
             {/* GIAI ĐOẠN 2: NHẬP MÃ OTP XÁC THỰC EMAIL */}
             {step === 'OTP' && (
-              <form onSubmit={handleCompleteRegister}>
+              <form onSubmit={handleCompleteRegister} noValidate>
                 <div className="auth-modern-email-chip">
                   <div>
                     Gửi tới: <strong>{form.email}</strong>
@@ -451,6 +454,7 @@ export default function RegisterPage() {
                     type="button"
                     onClick={() => {
                       setStep('INFO')
+                      setOtpError('')
                       setError('')
                       setInfoMsg('')
                     }}
@@ -466,16 +470,28 @@ export default function RegisterPage() {
                   </label>
                   <div className="auth-modern-input-wrap">
                     <input
-                      className="auth-modern-input input-otp"
+                      className={`auth-modern-input input-otp${otpError ? ' is-invalid' : ''}`}
                       type="text"
+                      inputMode="numeric"
                       maxLength={6}
                       placeholder="123456"
                       value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                      required
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/\D/g, '')
+                        setOtp(v)
+                        if (otpError) setOtpError(validateOtp(v))
+                      }}
+                      onBlur={() => setOtpError(validateOtp(otp))}
+                      aria-invalid={Boolean(otpError)}
                       autoFocus
                     />
                   </div>
+                  {otpError && (
+                    <p className="auth-modern-field-error" role="alert">
+                      <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                      <span>{otpError}</span>
+                    </p>
+                  )}
                   <div className="auth-modern-otp-timer">
                     <span>Mã có hiệu lực trong 5 phút</span>
                     <button
@@ -507,6 +523,7 @@ export default function RegisterPage() {
                     className="auth-modern-btn-secondary"
                     onClick={() => {
                       setStep('INFO')
+                      setOtpError('')
                       setError('')
                       setInfoMsg('')
                     }}

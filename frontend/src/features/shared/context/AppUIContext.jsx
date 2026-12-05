@@ -244,6 +244,17 @@ function DialogHost({ dialog, onClose }) {
                     setValue(e.target.value)
                     if (error) setError('')
                   }}
+                  onBlur={(e) => {
+                    // Bấm nút Hủy/Xác nhận trong hộp thoại thì để cancel()/submit() tự xử lý
+                    if (e.relatedTarget && panelRef.current?.contains(e.relatedTarget)) return
+                    const v = String(value).trim()
+                    if (!v) {
+                      if (options.required !== false) setError(options.requiredMessage || 'Vui lòng nhập giá trị.')
+                      return
+                    }
+                    const msg = options.validate ? options.validate(v) : null
+                    if (msg) setError(msg)
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault()

@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 @Service
 @RequiredArgsConstructor
@@ -125,6 +126,16 @@ public class LexiconService {
             }
         } catch (Exception e) {
             log.error("Lỗi khi đọc file lexicon.seed.csv: {}", e.getMessage(), e);
+        }
+    }
+
+    public static void validateRegexPattern(String matchType, String pattern) {
+        if ("REGEX".equalsIgnoreCase(matchType) && pattern != null && !pattern.isBlank()) {
+            try {
+                Pattern.compile(pattern.trim(), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            } catch (PatternSyntaxException e) {
+                throw new IllegalArgumentException("Biểu thức Regex không hợp lệ: " + e.getDescription());
+            }
         }
     }
 

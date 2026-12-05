@@ -122,6 +122,8 @@ public class AdminLexiconController {
         String scope = req.getScope() != null && !req.getScope().isBlank() ? req.getScope().trim().toUpperCase() : "ALL";
         String lang = req.getLang() != null && !req.getLang().isBlank() ? req.getLang().trim().toLowerCase() : "vi";
 
+        LexiconService.validateRegexPattern(matchType, pattern);
+
         if (lexiconRepository.findByCategoryAndMatchTypeAndPattern(cat, matchType, pattern).isPresent()) {
             throw new IllegalArgumentException("Từ khóa hoặc mẫu regex này đã tồn tại trong danh mục " + cat);
         }
@@ -179,6 +181,8 @@ public class AdminLexiconController {
         if (req.getNote() != null) {
             item.setNote(req.getNote());
         }
+
+        LexiconService.validateRegexPattern(item.getMatchType(), item.getPattern());
 
         ModerationLexicon updated = lexiconRepository.save(item);
         lexiconService.reloadCache();

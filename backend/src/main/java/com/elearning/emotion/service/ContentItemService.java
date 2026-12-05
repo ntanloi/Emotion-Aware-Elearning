@@ -73,7 +73,7 @@ public class ContentItemService {
                 .sectionCode(req.sectionCode())
                 .group(group)
                 .type(req.type())
-                .title(req.title())
+                .title(req.title().trim())
                 .orderIndex(nextOrder)
                 .timeLimitMinutes(req.timeLimitMinutes())
                 .videoMedia(resolveMedia(req.videoMediaId()))
@@ -95,7 +95,7 @@ public class ContentItemService {
         String oldMediaId = oldMedia != null ? oldMedia.getId() : null;
         String oldBodyHtml = item.getBodyHtml();
 
-        if (req.title() != null) item.setTitle(req.title());
+        if (req.title() != null) item.setTitle(req.title().trim());
         if (req.timeLimitMinutes() != null) item.setTimeLimitMinutes(req.timeLimitMinutes());
         if (req.videoMediaId() != null) item.setVideoMedia(resolveMedia(req.videoMediaId()));
         if (req.bodyHtml() != null) item.setBodyHtml(htmlSanitizerService.sanitize(req.bodyHtml()));

@@ -97,7 +97,7 @@ public class CourseController {
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('TEACHER')")
     public CourseDto update(@AuthenticationPrincipal String teacherId, @PathVariable String id,
-                            @RequestBody CourseUpdateRequest req) {
+                            @Valid @RequestBody CourseUpdateRequest req) {
         return CourseDto.fromTeacher(courseService.update(teacherId, id, req));
     }
 

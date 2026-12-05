@@ -29,6 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -69,15 +70,18 @@ public class CourseService {
             throw new IllegalStateException("Tài khoản giảng viên không ở trạng thái hoạt động.");
         }
 
+        checkPricing(req.price(), req.originalPrice());
+
         String profile = req.profile() != null && !req.profile().isBlank() ? req.profile().toUpperCase() : "TOPIC";
 
         Course course = Course.builder()
                 .teacher(teacher)
-                .title(req.title())
+                .title(req.title().trim())
                 .description(htmlSanitizerService.sanitize(req.description()))
                 .level(req.level())
                 .profile(profile)
                 .durationHours(req.durationHours())
+                .accessMonths(req.accessMonths() != null ? req.accessMonths() : 6)
                 .price(req.price())
                 .originalPrice(req.originalPrice())
                 .coverMedia(resolveMedia(req.coverMediaId()))
@@ -91,17 +95,30 @@ public class CourseService {
         Course course = getOwnedOrThrow(teacherId, courseId);
         validateCanModifyCourseContent(course);
 
-        if (req.title() != null) course.setTitle(req.title());
+        if (req.price() != null || req.originalPrice() != null) {
+            BigDecimal effectivePrice = req.price() != null ? req.price() : course.getPrice();
+            BigDecimal effectiveOriginal = req.originalPrice() != null ? req.originalPrice() : course.getOriginalPrice();
+            checkPricing(effectivePrice, effectiveOriginal);
+        }
+
+        if (req.title() != null) course.setTitle(req.title().trim());
         if (req.description() != null) course.setDescription(htmlSanitizerService.sanitize(req.description()));
         if (req.level() != null) course.setLevel(req.level());
         if (req.profile() != null && !req.profile().isBlank()) course.setProfile(req.profile().toUpperCase());
         if (req.durationHours() != null) course.setDurationHours(req.durationHours());
+        if (req.accessMonths() != null) course.setAccessMonths(req.accessMonths());
         if (req.price() != null) course.setPrice(req.price());
         if (req.originalPrice() != null) course.setOriginalPrice(req.originalPrice());
         if (req.coverMediaId() != null) course.setCoverMedia(resolveMedia(req.coverMediaId()));
         Course saved = courseRepository.save(course);
         notifyContentChanged(saved);
         return saved;
+    }
+
+    private void checkPricing(BigDecimal price, BigDecimal originalPrice) {
+        if (price != null && originalPrice != null && originalPrice.compareTo(price) < 0) {
+            throw new IllegalArgumentException("Giá gốc phải lớn hơn hoặc bằng giá bán");
+        }
     }
 
     /** Giảng viên gửi duyệt khoá học -> Chuyển sang PENDING_REVIEW */

@@ -10,6 +10,13 @@ import { useRealtimeEvent } from '@shared/realtime/index.js'
 import CourseRejectDetailModal from '@teacher/components/modals/CourseRejectDetailModal.jsx'
 import { extractCourseFocusField } from '@teacher/utils/rejectReasonParser.js'
 import { useAuthStore } from '@auth/store/authStore.js'
+import FieldError from '@shared/components/ui/FieldError.jsx'
+import { useBlurValidation } from '@shared/hooks/useBlurValidation.js'
+import {
+  validateInteger,
+  validateOriginalPrice,
+  validateTitle,
+} from '@shared/utils/validators.js'
 import {
   ArrowLeft,
   Save,
@@ -116,6 +123,14 @@ export default function TeacherCourseEditorPage() {
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
 
+  const { errors, field, validateAll } = useBlurValidation(form, {
+    title: (v) => validateTitle(v, { label: 'Tên khóa học' }),
+    durationHours: (v) => validateInteger(v, { label: 'Thời lượng', min: 1, max: 9999 }),
+    price: (v) => validateInteger(v, { label: 'Giá bán', max: 9_999_999_999 }),
+    originalPrice: (v, all) => validateOriginalPrice(v, all.price),
+    accessMonths: (v) => validateInteger(v, { label: 'Thời hạn khóa học', required: true, min: 6, max: 120 }),
+  })
+
   const buildPayload = () => ({
     title: form.title.trim(),
     description: form.description && form.description.trim() ? form.description.trim() : null,
@@ -124,7 +139,7 @@ export default function TeacherCourseEditorPage() {
     durationHours: form.durationHours === '' ? null : Number(form.durationHours),
     price: form.price === '' ? null : Number(form.price),
     originalPrice: form.originalPrice === '' ? null : Number(form.originalPrice),
-    accessMonths: Math.max(6, Number(form.accessMonths) || 6),
+    accessMonths: Number(form.accessMonths),
     coverMediaId: form.cover?.id ?? null,
   })
 
@@ -139,11 +154,7 @@ export default function TeacherCourseEditorPage() {
       return
     }
 
-    if (!form.title.trim()) {
-      setError('Vui lòng nhập tên khoá học')
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-      return
-    }
+    if (validateAll()) return
 
     try {
       if (isEdit) {
@@ -282,7 +293,7 @@ export default function TeacherCourseEditorPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="course-editor-layout-grid">
+      <form onSubmit={handleSubmit} noValidate className="course-editor-layout-grid">
         {/* CỘT CHÍNH (BÊN TRÁI): TÊN & MÔ TẢ RICH TEXT EDITOR */}
         <div className="course-editor-main-col">
           {/* Box thông tin cơ bản */}
@@ -296,11 +307,13 @@ export default function TeacherCourseEditorPage() {
               <input
                 type="text"
                 className="course-editor-title-input"
+                {...field('title')}
                 value={form.title}
                 onChange={set('title')}
                 placeholder="VD: TOEIC 650+ Bứt phá điểm số cùng AI"
                 autoFocus={!isEdit}
               />
+              <FieldError name="title" error={errors.title} />
             </div>
 
             <div
@@ -412,12 +425,14 @@ export default function TeacherCourseEditorPage() {
                 <span>Thời lượng đào tạo (giờ)</span>
               </label>
               <input
-                type="number"
-                min="0"
+                type="text"
+                inputMode="numeric"
+                {...field('durationHours')}
                 value={form.durationHours}
                 onChange={set('durationHours')}
                 placeholder="VD: 36"
               />
+              <FieldError name="durationHours" error={errors.durationHours} />
             </div>
           </div>
 
@@ -434,24 +449,28 @@ export default function TeacherCourseEditorPage() {
             <div className="field">
               <label>Giá bán (VNĐ)</label>
               <input
-                type="number"
-                min="0"
+                type="text"
+                inputMode="numeric"
+                {...field('price')}
                 value={form.price}
                 onChange={set('price')}
                 placeholder="Để trống = Miễn phí"
               />
+              <FieldError name="price" error={errors.price} />
               <span className="hint">Học viên thanh toán số tiền này khi ghi danh.</span>
             </div>
 
             <div className="field">
               <label>Giá gốc / Niêm yết (VNĐ)</label>
               <input
-                type="number"
-                min="0"
+                type="text"
+                inputMode="numeric"
+                {...field('originalPrice')}
                 value={form.originalPrice}
                 onChange={set('originalPrice')}
                 placeholder="VD: 1500000"
               />
+              <FieldError name="originalPrice" error={errors.originalPrice} />
               {discountPercent != null && (
                 <div className="course-editor-discount-preview">
                   <span>Tiết kiệm: </span>
@@ -466,12 +485,14 @@ export default function TeacherCourseEditorPage() {
                 <span>Thời hạn khóa học (tháng)</span>
               </label>
               <input
-                type="number"
-                min="6"
-                value={form.accessMonths ?? 6}
+                type="text"
+                inputMode="numeric"
+                {...field('accessMonths')}
+                value={form.accessMonths ?? ''}
                 onChange={set('accessMonths')}
                 placeholder="Mặc định: 6"
               />
+              <FieldError name="accessMonths" error={errors.accessMonths} />
               <span className="hint" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4, display: 'block', lineHeight: 1.4 }}>
                 Thời hạn tính từ ngày học viên bắt đầu học. Hết hạn học viên phải mua lại, phần 10% giữ hộ chưa đạt sẽ chuyển cho giảng viên. Thay đổi thời hạn chỉ áp dụng cho các lượt mua mới.
               </span>

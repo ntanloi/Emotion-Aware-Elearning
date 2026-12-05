@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FilePlus, CheckSquare, Square, X, AlertCircle } from 'lucide-react'
 import Modal from '@shared/components/ui/Modal.jsx'
+import FieldError from '@shared/components/ui/FieldError.jsx'
+import { useBlurValidation } from '@shared/hooks/useBlurValidation.js'
+import { validateInteger, validateTitle } from '@shared/utils/validators.js'
 import { createCustomTest } from '@teacher/api/teacherTests.js'
 
 const TOEIC_PARTS = [
@@ -24,6 +27,19 @@ export default function CreateTestModal({ open, onClose, onSuccess }) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
+  const { errors, field, validateAll, resetTouched } = useBlurValidation(
+    { testTitle: title, listeningMinutes, readingMinutes },
+    {
+      testTitle: (v) => validateTitle(v, { label: 'Tiêu đề đề thi' }),
+      listeningMinutes: (v) => validateInteger(v, { label: 'Thời gian Nghe', required: true, min: 1, max: 180 }),
+      readingMinutes: (v) => validateInteger(v, { label: 'Thời gian Đọc', required: true, min: 1, max: 180 }),
+    }
+  )
+
+  useEffect(() => {
+    if (!open) resetTouched()
+  }, [open, resetTouched])
+
   if (!open) return null
 
   const handleTogglePart = (partNo) => {
@@ -40,10 +56,7 @@ export default function CreateTestModal({ open, onClose, onSuccess }) {
     e.preventDefault()
     setError('')
 
-    if (!title.trim()) {
-      setError('Vui lòng nhập tiêu đề đề thi')
-      return
-    }
+    if (validateAll()) return
 
     if (selectedParts.length === 0) {
       setError('Vui lòng chọn ít nhất một phần thi (Part)')
@@ -55,8 +68,8 @@ export default function CreateTestModal({ open, onClose, onSuccess }) {
       const created = await createCustomTest({
         title: title.trim(),
         description: description.trim() || null,
-        listeningMinutes: Number(listeningMinutes) || 45,
-        readingMinutes: Number(readingMinutes) || 75,
+        listeningMinutes: Number(listeningMinutes),
+        readingMinutes: Number(readingMinutes),
         selectedParts,
       })
 
@@ -74,7 +87,7 @@ export default function CreateTestModal({ open, onClose, onSuccess }) {
 
   return (
     <Modal open={open} onClose={onClose} title="Tạo đề thi mới" width={700}>
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         {error && (
           <div
             style={{
@@ -101,12 +114,13 @@ export default function CreateTestModal({ open, onClose, onSuccess }) {
           <input
             type="text"
             className="input"
+            {...field('testTitle')}
             placeholder="Ví dụ: Đề thi thử TOEIC Format mới 2026 - Test 01"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            required
             autoFocus
           />
+          <FieldError name="testTitle" error={errors.testTitle} />
         </div>
 
         <div>
@@ -128,26 +142,28 @@ export default function CreateTestModal({ open, onClose, onSuccess }) {
               Thời gian Nghe (phút)
             </label>
             <input
-              type="number"
-              min={0}
-              max={180}
+              type="text"
+              inputMode="numeric"
               className="input"
+              {...field('listeningMinutes')}
               value={listeningMinutes}
               onChange={(e) => setListeningMinutes(e.target.value)}
             />
+            <FieldError name="listeningMinutes" error={errors.listeningMinutes} />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6, color: 'var(--text)' }}>
               Thời gian Đọc (phút)
             </label>
             <input
-              type="number"
-              min={0}
-              max={180}
+              type="text"
+              inputMode="numeric"
               className="input"
+              {...field('readingMinutes')}
               value={readingMinutes}
               onChange={(e) => setReadingMinutes(e.target.value)}
             />
+            <FieldError name="readingMinutes" error={errors.readingMinutes} />
           </div>
         </div>
 

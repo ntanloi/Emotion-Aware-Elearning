@@ -10,6 +10,9 @@ import {
   remeasureTeacherTicket,
 } from '@teacher/api/lessonTickets.js'
 import MediaUploader from '@shared/components/ui/MediaUploader.jsx'
+import FieldError from '@shared/components/ui/FieldError.jsx'
+import { useBlurValidation } from '@shared/hooks/useBlurValidation.js'
+import { validateVideoUrl } from '@shared/utils/validators.js'
 import { linkMedia } from '@shared/api/media.js'
 import { useRealtimeEvent } from '@shared/realtime/index.js'
 import {
@@ -103,6 +106,11 @@ export default function TeacherLessonAlertTicketsPanel({
 
   const [remeasuringId, setRemeasuringId] = useState(null)
 
+  const { errors, field, validateAll, resetTouched } = useBlurValidation(
+    { alertVideoLink: videoLinkUrl },
+    { alertVideoLink: (v) => validateVideoUrl(v, { required: false }) }
+  )
+
   const loadData = async () => {
     try {
       setLoading(true)
@@ -184,6 +192,7 @@ export default function TeacherLessonAlertTicketsPanel({
     setFixTicket(ticket)
     setUploadedVideo(null)
     setVideoLinkUrl('')
+    resetTouched()
     setSupplementHtml(ticket.fixSupplementHtml || '')
     setFixNote(ticket.fixNote || '')
     setAgreeTermsInModal(Boolean(terms?.accepted))
@@ -192,6 +201,7 @@ export default function TeacherLessonAlertTicketsPanel({
   const handleSubmitFix = async (e) => {
     e.preventDefault()
     if (!fixTicket) return
+    if (!uploadedVideo?.id && validateAll()) return
     if (!terms?.accepted && !agreeTermsInModal) {
       toast?.error?.('Vui lòng tick đồng ý điều khoản chất lượng trước khi nộp bản sửa.')
       return
@@ -939,7 +949,7 @@ export default function TeacherLessonAlertTicketsPanel({
               </button>
             </div>
 
-            <form onSubmit={handleSubmitFix} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <form onSubmit={handleSubmitFix} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ fontSize: 12, background: '#eff6ff', color: '#1e40af', padding: '8px 10px', borderRadius: 8 }}>
                 <strong>Kiểm tra Lớp 1 (thay đổi thật):</strong> Bạn cần tải lên/gắn link video bài giảng mới <strong>hoặc</strong> bổ sung nội dung giải thích/bài tập phụ rõ ràng cho đoạn{' '}
                 {formatTimeSec(fixTicket.primaryStartSec)} - {formatTimeSec(fixTicket.primaryEndSec)}. Hệ thống sẽ lưu lịch sử phiên bản và đo lại trên ≥ 10 học viên mới.
@@ -959,13 +969,15 @@ export default function TeacherLessonAlertTicketsPanel({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
                   <LinkIcon size={14} color="var(--text-dim)" />
                   <input
-                    type="url"
+                    type="text"
+                    {...field('alertVideoLink')}
                     value={videoLinkUrl}
                     onChange={(e) => setVideoLinkUrl(e.target.value)}
                     placeholder="Hoặc dán link video mới (MP4 / Drive preview / YouTube)..."
                     style={{ flex: 1, padding: '6px 10px', fontSize: 12, borderRadius: 6, border: '1px solid var(--border, #cbd5e1)' }}
                   />
                 </div>
+                <FieldError name="alertVideoLink" error={errors.alertVideoLink} />
               </div>
 
               <div>
