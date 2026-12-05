@@ -1,5 +1,6 @@
 package com.elearning.emotion.dto;
 
+import com.elearning.emotion.moderation.rule.voc.Voc02_PartOfSpeechRule;
 import com.elearning.emotion.util.ValidationPatterns;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
@@ -28,7 +29,7 @@ public record VocabWordUpdateRequest(
 ) {
     public VocabWordUpdateRequest {
         if (word != null) word = word.trim();
-        if (partOfSpeech != null) partOfSpeech = partOfSpeech.trim();
+        if (partOfSpeech != null) partOfSpeech = Voc02_PartOfSpeechRule.normalizePartOfSpeech(partOfSpeech);
         if (meaningVi != null) meaningVi = meaningVi.trim();
     }
 }

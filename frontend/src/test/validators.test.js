@@ -1,12 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  PART_OF_SPEECH_LABELS,
   PART_OF_SPEECH_OPTIONS,
+  normalizePartOfSpeech,
   validateEnglishSentence,
   validateInteger,
   validateMediaUrl,
   validateOriginalPrice,
   validateOtp,
+  validatePartOfSpeech,
   validateRegexPattern,
   validateRequiredText,
   validateTitle,
@@ -138,8 +141,25 @@ test('validateVocabAudio and validateVocabExamples require at least 1 audio and 
   assert.equal(validateVocabExamples([{ sentenceEn: '', sentenceVi: '' }]), '')
 })
 
-test('PART_OF_SPEECH_OPTIONS contains the 6 standard options', () => {
-  assert.deepEqual(PART_OF_SPEECH_OPTIONS, ['n.', 'v.', 'adj.', 'adv.', 'prep.', 'conj.'])
+test('PART_OF_SPEECH_OPTIONS, normalizePartOfSpeech, and validatePartOfSpeech align with VOC-02 rules', () => {
+  assert.deepEqual(PART_OF_SPEECH_OPTIONS, ['n', 'v', 'adj', 'adv', 'prep', 'conj', 'pron', 'det', 'interj', 'phr'])
+  for (const pos of PART_OF_SPEECH_OPTIONS) {
+    assert.ok(PART_OF_SPEECH_LABELS[pos])
+    assert.equal(validatePartOfSpeech(pos), '')
+  }
+  for (const full of ['noun', 'verb', 'adjective', 'adverb', 'preposition', 'conjunction', 'pronoun', 'determiner', 'interjection', 'phrase']) {
+    assert.equal(validatePartOfSpeech(full), '')
+    assert.equal(normalizePartOfSpeech(full).length > 0, true)
+  }
+
+  assert.equal(normalizePartOfSpeech('n.'), 'n')
+  assert.equal(normalizePartOfSpeech('Adj.'), 'adj')
+  assert.equal(normalizePartOfSpeech('Noun'), 'n')
+  assert.equal(normalizePartOfSpeech('noun/verb'), 'noun/verb')
+
+  assert.notEqual(validatePartOfSpeech(''), '')
+  assert.notEqual(validatePartOfSpeech('n.'), '')
+  assert.notEqual(validatePartOfSpeech('noun/verb'), '')
 })
 
 test('validateEnglishSentence and validateRequiredText validate vocab example fields', () => {

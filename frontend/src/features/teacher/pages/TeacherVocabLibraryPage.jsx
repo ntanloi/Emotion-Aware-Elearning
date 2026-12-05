@@ -21,11 +21,16 @@ import {
 
 const POS_FILTERS = [
   { value: 'ALL', label: 'Tất cả từ loại' },
-  { value: 'NOUN', label: 'Danh từ (N)' },
-  { value: 'VERB', label: 'Động từ (V)' },
-  { value: 'ADJECTIVE', label: 'Tính từ (Adj)' },
-  { value: 'ADVERB', label: 'Trạng từ (Adv)' },
-  { value: 'PHRASE', label: 'Cụm từ (Phrase)' },
+  { value: 'n', label: 'n (Danh từ)' },
+  { value: 'v', label: 'v (Động từ)' },
+  { value: 'adj', label: 'adj (Tính từ)' },
+  { value: 'adv', label: 'adv (Trạng từ)' },
+  { value: 'prep', label: 'prep (Giới từ)' },
+  { value: 'conj', label: 'conj (Liên từ)' },
+  { value: 'pron', label: 'pron (Đại từ)' },
+  { value: 'det', label: 'det (Hạn định từ)' },
+  { value: 'interj', label: 'interj (Thán từ)' },
+  { value: 'phr', label: 'phr (Cụm từ)' },
 ]
 
 const PAGE_SIZE_OPTIONS = [12, 24, 36]

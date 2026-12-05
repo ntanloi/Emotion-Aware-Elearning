@@ -4,6 +4,7 @@ import com.elearning.emotion.dto.VocabWordCreateRequest;
 import com.elearning.emotion.dto.VocabWordDto;
 import com.elearning.emotion.dto.VocabWordUpdateRequest;
 import com.elearning.emotion.entity.VocabWord;
+import com.elearning.emotion.moderation.rule.voc.Voc02_PartOfSpeechRule;
 import com.elearning.emotion.repository.VocabWordRepository;
 import com.elearning.emotion.service.VocabWordService;
 import jakarta.validation.Valid;
@@ -48,8 +49,10 @@ public class VocabWordController {
 
         String cleanSearch = (search != null && !search.isBlank()) ? search.trim() : null;
         String cleanPos = (partOfSpeech != null && !partOfSpeech.isBlank() && !"ALL".equalsIgnoreCase(partOfSpeech)) ? partOfSpeech.trim() : null;
+        List<String> posValues = cleanPos != null ? Voc02_PartOfSpeechRule.filterSynonyms(cleanPos) : List.of("_UNUSED_");
+        boolean filterPos = cleanPos != null && !posValues.isEmpty();
 
-        Page<VocabWord> resultPage = vocabWordRepository.searchTeacherVocab(teacherId, cleanSearch, cleanPos, pageable);
+        Page<VocabWord> resultPage = vocabWordRepository.searchTeacherVocab(teacherId, cleanSearch, filterPos, posValues, pageable);
         return resultPage.map(vocabWordService::toDto);
     }
 
