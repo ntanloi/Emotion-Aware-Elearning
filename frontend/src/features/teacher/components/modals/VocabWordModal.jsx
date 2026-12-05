@@ -7,6 +7,8 @@ import {
   PART_OF_SPEECH_OPTIONS,
   validateEnglishSentence,
   validateRequiredText,
+  validateVocabAudio,
+  validateVocabExamples,
   validateVocabWord,
 } from '@shared/utils/validators.js'
 import MediaUploader from '@shared/components/ui/MediaUploader.jsx'
@@ -29,19 +31,18 @@ const resolveMediaId = async (value, type) => {
   return null
 }
 
-const emptyForm = {
+const createEmptyForm = () => ({
   word: '', ipa: '', partOfSpeech: '', meaningVi: '',
   image: null, audioUk: null, audioUs: null,
-  examples: [], // [{ sentenceEn, sentenceVi, audio }]
-}
+  examples: [{ sentenceEn: '', sentenceVi: '', audio: null }], // [{ sentenceEn, sentenceVi, audio }]
+})
 
 /**
  * VocabWordModal — tạo mới hoặc sửa 1 từ vựng trong thư viện của giáo viên.
- * Đúng yêu cầu: mọi field ngoài `word`/`meaningVi` đều CÓ THỂ ĐỂ TRỐNG — không thêm ví dụ nào
- * thì mặt sau Flashcard sẽ không có phần "Ví dụ" (FlashcardCard đã tự ẩn khi examples rỗng).
+ * Bắt buộc: từ vựng, nghĩa tiếng Việt, ít nhất 1 audio phát âm (UK hoặc US) và ít nhất 1 câu ví dụ.
  */
 export default function VocabWordModal({ open, word, onClose, onSaved }) {
-  const [form, setForm] = useState(emptyForm)
+  const [form, setForm] = useState(createEmptyForm)
   const [error, setError] = useState(null)
   const [submitting, setSubmitting] = useState(false) // bao trùm cả bước upload media LẪN bước gọi API lưu từ vựng
   const isEdit = !!word
@@ -56,11 +57,15 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
   const values = {
     word: form.word,
     meaningVi: form.meaningVi,
+    audio: form.audioUk || form.audioUs ? 'ok' : '',
+    examples: form.examples.length > 0 ? 'ok' : '',
     ...Object.fromEntries(exEntries),
   }
   const rules = {
     word: validateVocabWord,
     meaningVi: (v) => validateRequiredText(v, { label: 'Nghĩa tiếng Việt' }),
+    audio: () => validateVocabAudio(form.audioUk, form.audioUs),
+    examples: () => validateVocabExamples(form.examples),
     ...Object.fromEntries(
       form.examples.flatMap((_, i) => [
         [`ex.${i}.en`, (v) => validateEnglishSentence(v)],
@@ -88,12 +93,19 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
         })),
       })
     } else {
-      setForm(emptyForm)
+      setForm(createEmptyForm())
     }
     setError(null)
   }, [open, word, resetTouched])
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
+
+  const handleAudioChange = (key) => (asset) => {
+    setForm((f) => ({ ...f, [key]: asset }))
+    if (!asset) {
+      field('audio').onBlur()
+    }
+  }
 
   const addExample = () => {
     resetTouched('ex.')
@@ -196,16 +208,46 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
           <FieldError name="meaningVi" error={errors.meaningVi} />
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-          <div className="field">
-            <label>Audio UK (tuỳ chọn)</label>
-            <MediaUploader type="AUDIO" value={form.audioUk} onChange={(a) => setForm((f) => ({ ...f, audioUk: a }))} label="Chọn audio giọng Anh-Anh" deferUpload disabled={saving} />
+        <div id="audio" tabIndex={-1} className="field vocab-focus-section">
+          <label style={{ marginBottom: 8 }}>
+            Âm thanh phát âm *{' '}
+            <span className="text-dim" style={{ fontWeight: 400, fontSize: 12 }}>
+              (bắt buộc ít nhất 1 audio UK hoặc US)
+            </span>
+          </label>
+          <div
+            className={`vocab-audio-grid${errors.audio ? ' is-invalid' : ''}`}
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}
+          >
+            <div>
+              <label style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6, display: 'block' }}>
+                Audio UK
+              </label>
+              <MediaUploader
+                type="AUDIO"
+                value={form.audioUk}
+                onChange={handleAudioChange('audioUk')}
+                label="Chọn audio giọng Anh-Anh"
+                deferUpload
+                disabled={saving}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6, display: 'block' }}>
+                Audio US
+              </label>
+              <MediaUploader
+                type="AUDIO"
+                value={form.audioUs}
+                onChange={handleAudioChange('audioUs')}
+                label="Chọn audio giọng Anh-Mỹ"
+                deferUpload
+                disabled={saving}
+              />
+              <div className="hint">Nên có Audio US — dùng làm nguồn cho phần Luyện nghe chép chính tả tự sinh</div>
+            </div>
           </div>
-          <div className="field">
-            <label>Audio US (tuỳ chọn)</label>
-            <MediaUploader type="AUDIO" value={form.audioUs} onChange={(a) => setForm((f) => ({ ...f, audioUs: a }))} label="Chọn audio giọng Anh-Mỹ" deferUpload disabled={saving} />
-            <div className="hint">Nên có Audio US — dùng làm nguồn cho phần Luyện nghe chép chính tả tự sinh</div>
-          </div>
+          <FieldError name="audio" error={errors.audio} />
         </div>
 
         <div className="field">
@@ -213,19 +255,29 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
           <MediaUploader type="IMAGE" value={form.image} onChange={(a) => setForm((f) => ({ ...f, image: a }))} deferUpload disabled={saving} />
         </div>
 
-        <div className="field">
+        <div id="examples" tabIndex={-1} className="field vocab-focus-section">
           <div className="flex-between" style={{ marginBottom: 8 }}>
-            <label style={{ margin: 0 }}>Câu ví dụ (tuỳ chọn)</label>
+            <label style={{ margin: 0 }}>
+              Câu ví dụ *{' '}
+              <span className="text-dim" style={{ fontWeight: 400, fontSize: 12 }}>
+                (bắt buộc ít nhất 1 ví dụ)
+              </span>
+            </label>
             <button type="button" className="btn ghost sm" onClick={addExample}>+ Thêm câu ví dụ</button>
           </div>
           {form.examples.length === 0 && (
-            <p className="text-dim text-sm">Không thêm câu ví dụ nào — mặt sau Flashcard sẽ không có phần Ví dụ.</p>
+            <p className="text-dim text-sm">Chưa có câu ví dụ nào. Vui lòng thêm ít nhất 1 câu ví dụ.</p>
           )}
+          <FieldError name="examples" error={errors.examples} />
           {form.examples.map((ex, idx) => (
             <div key={idx} className="card" style={{ marginBottom: 10, padding: 12 }}>
               <div className="flex-between" style={{ marginBottom: 8 }}>
                 <span className="text-dim text-sm">Ví dụ {idx + 1}</span>
-                <button type="button" className="icon-btn" onClick={() => removeExample(idx)} title="Xoá ví dụ này"><Trash2 size={13} /></button>
+                {form.examples.length > 1 && (
+                  <button type="button" className="icon-btn" onClick={() => removeExample(idx)} title="Xoá ví dụ này">
+                    <Trash2 size={13} />
+                  </button>
+                )}
               </div>
               <div style={{ marginBottom: 8 }}>
                 <input
@@ -233,7 +285,7 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
                   {...field(`ex.${idx}.en`)}
                   value={ex.sentenceEn}
                   onChange={(e) => updateExample(idx, 'sentenceEn', e.target.value)}
-                  placeholder="Câu tiếng Anh"
+                  placeholder="Câu tiếng Anh *"
                   className="vocab-example-input"
                 />
                 <FieldError name={`ex.${idx}.en`} error={errors[`ex.${idx}.en`]} />
@@ -244,7 +296,7 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
                   {...field(`ex.${idx}.vi`)}
                   value={ex.sentenceVi}
                   onChange={(e) => updateExample(idx, 'sentenceVi', e.target.value)}
-                  placeholder="Câu dịch tiếng Việt"
+                  placeholder="Câu dịch tiếng Việt *"
                   className="vocab-example-input"
                 />
                 <FieldError name={`ex.${idx}.vi`} error={errors[`ex.${idx}.vi`]} />

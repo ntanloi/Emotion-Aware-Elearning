@@ -141,6 +141,16 @@ export function validateVocabWord(value) {
   return ''
 }
 
+export function validateVocabAudio(audioUk, audioUs) {
+  if (audioUk || audioUs) return ''
+  return 'Vui lòng chọn ít nhất 1 file audio phát âm (UK hoặc US)'
+}
+
+export function validateVocabExamples(examples) {
+  if (Array.isArray(examples) && examples.length > 0) return ''
+  return 'Vui lòng thêm ít nhất 1 câu ví dụ'
+}
+
 export function validateEnglishSentence(value, { required = true } = {}) {
   const s = asTrimmedString(value)
   if (!s) {

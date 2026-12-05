@@ -33,6 +33,15 @@ public class VocabWordService {
         var teacher = userRepository.findById(teacherId)
                 .orElseThrow(() -> new IllegalArgumentException("Khong tim thay giang vien"));
 
+        boolean hasUk = req.audioUkMediaId() != null && !req.audioUkMediaId().isBlank();
+        boolean hasUs = req.audioUsMediaId() != null && !req.audioUsMediaId().isBlank();
+        if (!hasUk && !hasUs) {
+            throw new IllegalArgumentException("Từ vựng phải có ít nhất 1 file audio phát âm (UK hoặc US)");
+        }
+        if (req.examples() == null || req.examples().isEmpty()) {
+            throw new IllegalArgumentException("Từ vựng phải có ít nhất 1 câu ví dụ");
+        }
+
         VocabWord word = VocabWord.builder()
                 .teacher(teacher)
                 .word(req.word().trim())
@@ -45,15 +54,13 @@ public class VocabWordService {
                 .build();
         word = vocabWordRepository.save(word);
 
-        if (req.examples() != null) {
-            for (var ex : req.examples()) {
-                vocabExampleRepository.save(VocabExample.builder()
-                        .word(word)
-                        .sentenceEn(ex.sentenceEn().trim())
-                        .sentenceVi(ex.sentenceVi().trim())
-                        .audio(resolveMedia(ex.audioMediaId()))
-                        .build());
-            }
+        for (var ex : req.examples()) {
+            vocabExampleRepository.save(VocabExample.builder()
+                    .word(word)
+                    .sentenceEn(ex.sentenceEn().trim())
+                    .sentenceVi(ex.sentenceVi().trim())
+                    .audio(resolveMedia(ex.audioMediaId()))
+                    .build());
         }
         return word;
     }
@@ -69,10 +76,13 @@ public class VocabWordService {
         vocabWordRepository.delete(word);
     }
 
-    /** Field null = giu nguyen. examples gui len (ke ca []) se ghi de toan bo vi du cu. */
+    /** Field null = giu nguyen. examples gui len se ghi de toan bo vi du cu (bat buoc >= 1 vi du). */
     @Transactional
     public VocabWord update(String teacherId, String wordId, VocabWordUpdateRequest req) {
         VocabWord word = getOwnedOrThrow(teacherId, wordId);
+        if (req.examples() != null && req.examples().isEmpty()) {
+            throw new IllegalArgumentException("Từ vựng phải có ít nhất 1 câu ví dụ");
+        }
         if (req.word() != null) word.setWord(req.word().trim());
         if (req.ipa() != null) word.setIpa(req.ipa());
         if (req.partOfSpeech() != null) word.setPartOfSpeech(req.partOfSpeech().trim());
@@ -80,6 +90,9 @@ public class VocabWordService {
         if (req.imageMediaId() != null) word.setImage(resolveMedia(req.imageMediaId()));
         if (req.audioUkMediaId() != null) word.setAudioUk(resolveMedia(req.audioUkMediaId()));
         if (req.audioUsMediaId() != null) word.setAudioUs(resolveMedia(req.audioUsMediaId()));
+        if (word.getAudioUk() == null && word.getAudioUs() == null) {
+            throw new IllegalArgumentException("Từ vựng phải có ít nhất 1 file audio phát âm (UK hoặc US)");
+        }
         word = vocabWordRepository.save(word);
 
         if (req.examples() != null) {
