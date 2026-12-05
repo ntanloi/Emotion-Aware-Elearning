@@ -224,6 +224,10 @@
     width: 28px;
     height: 28px;
     border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
   }
   .modal-close:hover {
     background: var(--surface-2);
