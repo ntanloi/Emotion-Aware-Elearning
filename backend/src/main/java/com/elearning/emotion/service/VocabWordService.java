@@ -7,6 +7,7 @@ import com.elearning.emotion.dto.VocabWordUpdateRequest;
 import com.elearning.emotion.entity.MediaAsset;
 import com.elearning.emotion.entity.VocabExample;
 import com.elearning.emotion.entity.VocabWord;
+import com.elearning.emotion.moderation.rule.voc.Voc02_PartOfSpeechRule;
 import com.elearning.emotion.repository.MediaAssetRepository;
 import com.elearning.emotion.repository.VocabExampleRepository;
 import com.elearning.emotion.repository.VocabSetItemRepository;
@@ -42,11 +43,17 @@ public class VocabWordService {
             throw new IllegalArgumentException("Từ vựng phải có ít nhất 1 câu ví dụ");
         }
 
+        String normalizedPos = Voc02_PartOfSpeechRule.normalizePartOfSpeech(req.partOfSpeech());
+        if (!Voc02_PartOfSpeechRule.isValidPartOfSpeech(normalizedPos)) {
+            throw new IllegalArgumentException(
+                    "Từ loại không hợp lệ theo quy định VOC-02. Chọn: n, v, adj, adv, prep, conj, pron, det, interj, phr");
+        }
+
         VocabWord word = VocabWord.builder()
                 .teacher(teacher)
                 .word(req.word().trim())
                 .ipa(req.ipa())
-                .partOfSpeech(req.partOfSpeech() != null ? req.partOfSpeech().trim() : null)
+                .partOfSpeech(normalizedPos)
                 .meaningVi(req.meaningVi().trim())
                 .image(resolveMedia(req.imageMediaId()))
                 .audioUk(resolveMedia(req.audioUkMediaId()))
@@ -85,7 +92,14 @@ public class VocabWordService {
         }
         if (req.word() != null) word.setWord(req.word().trim());
         if (req.ipa() != null) word.setIpa(req.ipa());
-        if (req.partOfSpeech() != null) word.setPartOfSpeech(req.partOfSpeech().trim());
+        if (req.partOfSpeech() != null) {
+            String normalizedPos = Voc02_PartOfSpeechRule.normalizePartOfSpeech(req.partOfSpeech());
+            if (!Voc02_PartOfSpeechRule.isValidPartOfSpeech(normalizedPos)) {
+                throw new IllegalArgumentException(
+                        "Từ loại không hợp lệ theo quy định VOC-02. Chọn: n, v, adj, adv, prep, conj, pron, det, interj, phr");
+            }
+            word.setPartOfSpeech(normalizedPos);
+        }
         if (req.meaningVi() != null) word.setMeaningVi(req.meaningVi().trim());
         if (req.imageMediaId() != null) word.setImage(resolveMedia(req.imageMediaId()));
         if (req.audioUkMediaId() != null) word.setAudioUk(resolveMedia(req.audioUkMediaId()));

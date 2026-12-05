@@ -18,7 +18,99 @@ export const DRIVE_VIDEO_URL_REGEX =
 export const DIRECT_VIDEO_URL_REGEX =
   /^https?:\/\/\S+\.(?:mp4|webm|ogg|m4v)(?:[?#]\S*)?$/i
 
-export const PART_OF_SPEECH_OPTIONS = ['n.', 'v.', 'adj.', 'adv.', 'prep.', 'conj.']
+export const PART_OF_SPEECH_OPTIONS = [
+  'n',
+  'v',
+  'adj',
+  'adv',
+  'prep',
+  'conj',
+  'pron',
+  'det',
+  'interj',
+  'phr',
+]
+
+export const PART_OF_SPEECH_LABELS = {
+  n: 'n (Danh từ)',
+  v: 'v (Động từ)',
+  adj: 'adj (Tính từ)',
+  adv: 'adv (Trạng từ)',
+  prep: 'prep (Giới từ)',
+  conj: 'conj (Liên từ)',
+  pron: 'pron (Đại từ)',
+  det: 'det (Hạn định từ)',
+  interj: 'interj (Thán từ)',
+  phr: 'phr (Cụm từ)',
+}
+
+const PART_OF_SPEECH_FULL_FORMS = [
+  'noun',
+  'verb',
+  'adjective',
+  'adverb',
+  'preposition',
+  'conjunction',
+  'pronoun',
+  'determiner',
+  'interjection',
+  'phrase',
+]
+
+export const VALID_PART_OF_SPEECH_VALUES = [
+  ...PART_OF_SPEECH_OPTIONS,
+  ...PART_OF_SPEECH_FULL_FORMS,
+]
+
+const POS_ALIAS_MAP = {
+  n: 'n',
+  'n.': 'n',
+  noun: 'n',
+  v: 'v',
+  'v.': 'v',
+  verb: 'v',
+  adj: 'adj',
+  'adj.': 'adj',
+  adjective: 'adj',
+  adv: 'adv',
+  'adv.': 'adv',
+  adverb: 'adv',
+  prep: 'prep',
+  'prep.': 'prep',
+  preposition: 'prep',
+  conj: 'conj',
+  'conj.': 'conj',
+  conjunction: 'conj',
+  pron: 'pron',
+  'pron.': 'pron',
+  pronoun: 'pron',
+  det: 'det',
+  'det.': 'det',
+  determiner: 'det',
+  interj: 'interj',
+  'interj.': 'interj',
+  interjection: 'interj',
+  phr: 'phr',
+  'phr.': 'phr',
+  phrase: 'phr',
+}
+
+export function normalizePartOfSpeech(value) {
+  const s = asTrimmedString(value)
+  if (!s) return ''
+  return POS_ALIAS_MAP[s.toLowerCase()] || s
+}
+
+export function validatePartOfSpeech(value) {
+  const s = asTrimmedString(value).toLowerCase()
+  if (!s) {
+    return 'Vui lòng chọn từ loại (quy định VOC-02)'
+  }
+  if (!VALID_PART_OF_SPEECH_VALUES.includes(s)) {
+    return 'Từ loại không hợp lệ theo quy định VOC-02 (chọn: n, v, adj, adv, prep, conj, pron, det, interj, phr)'
+  }
+  return ''
+}
 
 function asTrimmedString(value) {
   if (value == null) return ''

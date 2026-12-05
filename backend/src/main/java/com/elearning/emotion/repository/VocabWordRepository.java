@@ -18,11 +18,12 @@ public interface VocabWordRepository extends JpaRepository<VocabWord, String> {
 
     @Query("SELECT v FROM VocabWord v WHERE v.teacher.id = :teacherId " +
            "AND (:search IS NULL OR LOWER(v.word) LIKE LOWER(CONCAT('%', :search, '%')) OR LOWER(v.meaningVi) LIKE LOWER(CONCAT('%', :search, '%')) OR LOWER(v.ipa) LIKE LOWER(CONCAT('%', :search, '%'))) " +
-           "AND (:partOfSpeech IS NULL OR UPPER(v.partOfSpeech) = UPPER(:partOfSpeech))")
+           "AND (:filterPos = false OR LOWER(v.partOfSpeech) IN (:posValues))")
     Page<VocabWord> searchTeacherVocab(
             @Param("teacherId") String teacherId,
             @Param("search") String search,
-            @Param("partOfSpeech") String partOfSpeech,
+            @Param("filterPos") boolean filterPos,
+            @Param("posValues") List<String> posValues,
             Pageable pageable
     );
 }

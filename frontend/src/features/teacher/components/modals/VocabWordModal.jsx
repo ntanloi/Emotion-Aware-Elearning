@@ -4,8 +4,11 @@ import Modal from '@shared/components/ui/Modal.jsx'
 import FieldError from '@shared/components/ui/FieldError.jsx'
 import { useBlurValidation } from '@shared/hooks/useBlurValidation.js'
 import {
+  PART_OF_SPEECH_LABELS,
   PART_OF_SPEECH_OPTIONS,
+  normalizePartOfSpeech,
   validateEnglishSentence,
+  validatePartOfSpeech,
   validateRequiredText,
   validateVocabAudio,
   validateVocabExamples,
@@ -56,6 +59,7 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
   ])
   const values = {
     word: form.word,
+    partOfSpeech: form.partOfSpeech,
     meaningVi: form.meaningVi,
     audio: form.audioUk || form.audioUs ? 'ok' : '',
     examples: form.examples.length > 0 ? 'ok' : '',
@@ -63,6 +67,7 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
   }
   const rules = {
     word: validateVocabWord,
+    partOfSpeech: validatePartOfSpeech,
     meaningVi: (v) => validateRequiredText(v, { label: 'Nghĩa tiếng Việt' }),
     audio: () => validateVocabAudio(form.audioUk, form.audioUs),
     examples: () => validateVocabExamples(form.examples),
@@ -82,7 +87,7 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
       setForm({
         word: word.word || '',
         ipa: word.ipa || '',
-        partOfSpeech: word.partOfSpeech || '',
+        partOfSpeech: normalizePartOfSpeech(word.partOfSpeech),
         meaningVi: word.meaningVi || '',
         image: word.imageUrl ? { url: word.imageUrl, fileName: 'Ảnh hiện tại' } : null,
         audioUk: word.audioUkUrl ? { url: word.audioUkUrl, fileName: 'Audio UK hiện tại' } : null,
@@ -146,7 +151,7 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
       const payload = {
         word: form.word.trim(),
         ipa: form.ipa.trim() || null,
-        partOfSpeech: form.partOfSpeech.trim() || null,
+        partOfSpeech: normalizePartOfSpeech(form.partOfSpeech) || null,
         meaningVi: form.meaningVi.trim(),
         imageMediaId,
         audioUkMediaId,
@@ -189,16 +194,21 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
             <input type="text" value={form.ipa} onChange={set('ipa')} placeholder="VD: /ˈneɪʃən/" />
           </div>
           <div className="field">
-            <label>Từ loại</label>
-            <select value={form.partOfSpeech} onChange={set('partOfSpeech')}>
+            <label htmlFor="partOfSpeech">Từ loại *</label>
+            <select
+              {...field('partOfSpeech')}
+              value={form.partOfSpeech}
+              onChange={set('partOfSpeech')}
+            >
               <option value="">Chọn từ loại</option>
               {PART_OF_SPEECH_OPTIONS.map((p) => (
-                <option key={p} value={p}>{p}</option>
+                <option key={p} value={p}>{PART_OF_SPEECH_LABELS[p] || p}</option>
               ))}
               {form.partOfSpeech && !PART_OF_SPEECH_OPTIONS.includes(form.partOfSpeech) && (
                 <option value={form.partOfSpeech}>{form.partOfSpeech} (giá trị cũ)</option>
               )}
             </select>
+            <FieldError name="partOfSpeech" error={errors.partOfSpeech} />
           </div>
         </div>
 

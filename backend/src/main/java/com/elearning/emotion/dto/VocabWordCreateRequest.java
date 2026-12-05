@@ -1,5 +1,6 @@
 package com.elearning.emotion.dto;
 
+import com.elearning.emotion.moderation.rule.voc.Voc02_PartOfSpeechRule;
 import com.elearning.emotion.util.ValidationPatterns;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -14,6 +15,7 @@ public record VocabWordCreateRequest(
         @Pattern(regexp = ValidationPatterns.VOCAB_WORD, message = "Từ vựng chỉ gồm chữ cái tiếng Anh, khoảng trắng, gạch nối, dấu nháy đơn và dấu chấm")
         String word,
         String ipa,
+        @NotBlank(message = "Từ loại không được để trống")
         @Size(max = 30, message = "Từ loại tối đa 30 ký tự")
         String partOfSpeech,
         @NotBlank(message = "Nghĩa tiếng Việt không được để trống")
@@ -27,7 +29,7 @@ public record VocabWordCreateRequest(
 ) {
     public VocabWordCreateRequest {
         if (word != null) word = word.trim();
-        if (partOfSpeech != null) partOfSpeech = partOfSpeech.trim();
+        if (partOfSpeech != null) partOfSpeech = Voc02_PartOfSpeechRule.normalizePartOfSpeech(partOfSpeech);
         if (meaningVi != null) meaningVi = meaningVi.trim();
     }
 }
