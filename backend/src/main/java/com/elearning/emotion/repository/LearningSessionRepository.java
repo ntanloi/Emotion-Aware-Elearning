@@ -12,28 +12,28 @@ public interface LearningSessionRepository extends JpaRepository<LearningSession
      * Phiên "WAITING" = học viên mới mở trang bài giảng, CHƯA bấm Play -> không được tính là đã học.
      * Mọi truy vấn phục vụ báo cáo bên dưới đều loại WAITING.
      */
-    @Query("SELECT s FROM LearningSession s WHERE s.user.id = :userId AND s.status <> 'WAITING' ORDER BY s.startTime DESC")
+    @Query("SELECT s FROM LearningSession s WHERE s.user.id = :userId AND s.status <> 'WAITING' AND (s.contentItem.course.teacher IS NULL OR s.user.id <> s.contentItem.course.teacher.id) ORDER BY s.startTime DESC")
     List<LearningSession> findByUserIdOrderByStartTimeDesc(@Param("userId") String userId);
 
-    @Query("SELECT s FROM LearningSession s WHERE s.contentItem.course.teacher.id = :teacherId ORDER BY s.startTime DESC")
+    @Query("SELECT s FROM LearningSession s WHERE s.contentItem.course.teacher.id = :teacherId AND s.user.id <> :teacherId ORDER BY s.startTime DESC")
     List<LearningSession> findByTeacherId(@Param("teacherId") String teacherId);
 
-    @Query("SELECT AVG(s.focusScore) FROM LearningSession s WHERE s.contentItem.course.teacher.id = :teacherId AND s.focusScore IS NOT NULL")
+    @Query("SELECT AVG(s.focusScore) FROM LearningSession s WHERE s.contentItem.course.teacher.id = :teacherId AND s.user.id <> :teacherId AND s.focusScore IS NOT NULL")
     Double findAvgFocusScoreByTeacherId(@Param("teacherId") String teacherId);
 
-    @Query("SELECT COUNT(s) FROM LearningSession s WHERE s.contentItem.course.teacher.id = :teacherId")
+    @Query("SELECT COUNT(s) FROM LearningSession s WHERE s.contentItem.course.teacher.id = :teacherId AND s.user.id <> :teacherId")
     long countByTeacherId(@Param("teacherId") String teacherId);
 
-    @Query("SELECT s FROM LearningSession s WHERE s.user.id = :userId AND s.startTime BETWEEN :from AND :to AND s.status <> 'WAITING' ORDER BY s.startTime DESC")
+    @Query("SELECT s FROM LearningSession s WHERE s.user.id = :userId AND s.startTime BETWEEN :from AND :to AND s.status <> 'WAITING' AND (s.contentItem.course.teacher IS NULL OR s.user.id <> s.contentItem.course.teacher.id) ORDER BY s.startTime DESC")
     List<LearningSession> findByUserIdAndStartTimeBetweenOrderByStartTimeDesc(
             @Param("userId") String userId,
             @Param("from") java.time.LocalDateTime from,
             @Param("to") java.time.LocalDateTime to);
 
-    @Query("SELECT DISTINCT s.user.id FROM LearningSession s WHERE s.startTime BETWEEN :from AND :to AND s.status <> 'WAITING'")
+    @Query("SELECT DISTINCT s.user.id FROM LearningSession s WHERE s.startTime BETWEEN :from AND :to AND s.status <> 'WAITING' AND (s.contentItem.course.teacher IS NULL OR s.user.id <> s.contentItem.course.teacher.id)")
     List<String> findActiveUserIdsBetween(@Param("from") java.time.LocalDateTime from, @Param("to") java.time.LocalDateTime to);
 
-    @Query("SELECT s FROM LearningSession s WHERE s.user.id = :userId AND s.contentItem.id = :contentItemId AND s.status <> 'WAITING' ORDER BY s.startTime DESC")
+    @Query("SELECT s FROM LearningSession s WHERE s.user.id = :userId AND s.contentItem.id = :contentItemId AND s.status <> 'WAITING' AND (s.contentItem.course.teacher IS NULL OR s.user.id <> s.contentItem.course.teacher.id) ORDER BY s.startTime DESC")
     List<LearningSession> findByUserIdAndContentItemIdOrderByStartTimeDesc(
             @Param("userId") String userId,
             @Param("contentItemId") String contentItemId);

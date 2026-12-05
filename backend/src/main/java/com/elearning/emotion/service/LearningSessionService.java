@@ -57,6 +57,9 @@ public class LearningSessionService {
         if (!courseAccessService.canLearn(userId, contentItem.getCourse())) {
             throw new IllegalArgumentException("Ban chua dang ky khoa hoc chua video bai giang nay");
         }
+        if (isCourseOwner(contentItem, userId)) {
+            throw new IllegalArgumentException("Giảng viên không tạo phiên theo dõi cảm xúc cho khóa học của chính mình");
+        }
 
         // Mỗi học viên chỉ có một phiên đang chạy tại một thời điểm (đóng các phiên cũ đang chạy)
         for (LearningSession old : sessionRepository.findLearningByUserId(userId)) {
@@ -90,6 +93,9 @@ public class LearningSessionService {
     /** H5 Item 5: Ghi nhận sự đồng ý/từ chối bật camera kèm phiên bản chính sách dữ liệu */
     public LearningSession setCameraPermission(String sessionId, boolean granted, String consentVersion, String userId) {
         LearningSession session = getOrThrow(sessionId, userId);
+        if (isCourseOwner(session.getContentItem(), userId)) {
+            throw new IllegalArgumentException("Giảng viên không bật theo dõi cảm xúc cho khóa học của chính mình");
+        }
         boolean alreadyGranted = Boolean.TRUE.equals(session.getHasCameraPermission());
         session.setHasCameraPermission(granted || alreadyGranted);
         session.setStatus("LEARNING");
@@ -134,6 +140,13 @@ public class LearningSessionService {
         var mem = slidingWindowCache.get(sessionId);
         if (mem != null) mem.setStatus("LEARNING");
         return sessionRepository.save(session);
+    }
+
+    private boolean isCourseOwner(ContentItem contentItem, String userId) {
+        return contentItem != null
+                && contentItem.getCourse() != null
+                && contentItem.getCourse().getTeacher() != null
+                && contentItem.getCourse().getTeacher().getId().equals(userId);
     }
 
     /** BR-05 & GĐ 8: tinh focus_score (engagement_score) khi ket thuc/bo do */

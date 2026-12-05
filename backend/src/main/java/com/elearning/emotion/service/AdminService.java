@@ -527,7 +527,7 @@ public class AdminService {
         stats.put("pendingTeachers", userRepository.countByRoleAndStatus("TEACHER", "PENDING_APPROVAL"));
         stats.put("publishedCourses", courseRepository.countByStatus("PUBLISHED"));
         stats.put("rejectedCourses", courseRepository.countByStatus("REJECTED"));
-        stats.put("totalEnrollments", enrollmentRepository.count());
+        stats.put("totalEnrollments", enrollmentRepository.countAllStudentEnrollments());
         stats.put("totalOrders", orderRepository.count());
 
         // P3-1: Bổ sung chỉ số việc cần xử lý

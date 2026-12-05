@@ -26,30 +26,45 @@ public class EnrollmentController {
 
     @GetMapping("/api/enrollments/mine")
     public List<EnrollmentDto> mine(@AuthenticationPrincipal String userId) {
-        // B6: Tự tạo bù enrollment nếu có đơn PAID nhưng thiếu enrollment (để tiến độ và đánh giá không lỗi)
+        // B6: Tự tạo bù enrollment nếu có đơn PAID nhưng thiếu enrollment (bỏ qua nếu là chủ khóa học)
         List<Order> paidOrders = orderRepository.findByUserIdAndStatus(userId, "PAID");
         for (Order o : paidOrders) {
-            if (!enrollmentRepository.existsByUserIdAndCourseId(userId, o.getCourse().getId())) {
+            Course orderedCourse = o.getCourse();
+            if (orderedCourse == null) {
+                continue;
+            }
+            if (orderedCourse.getTeacher() != null && userId.equals(orderedCourse.getTeacher().getId())) {
+                continue;
+            }
+            if (!enrollmentRepository.existsByUserIdAndCourseId(userId, orderedCourse.getId())) {
                 Enrollment e = Enrollment.builder()
                         .user(o.getUser())
-                        .course(o.getCourse())
+                        .course(orderedCourse)
                         .progressPercent(0f)
                         .build();
                 enrollmentRepository.save(e);
             }
         }
-        return enrollmentRepository.findByUserId(userId).stream().map(EnrollmentDto::from).toList();
+        return enrollmentRepository.findByUserId(userId).stream()
+                .filter(e -> e.getCourse() == null
+                        || e.getCourse().getTeacher() == null
+                        || !userId.equals(e.getCourse().getTeacher().getId()))
+                .map(EnrollmentDto::from)
+                .toList();
     }
 
     @PostMapping("/api/courses/{courseId}/enroll")
     public EnrollmentDto enroll(@AuthenticationPrincipal String userId, @PathVariable String courseId) {
+        Course course = courseRepository.findById(courseId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khóa học"));
+        if (course.getTeacher() != null && course.getTeacher().getId().equals(userId)) {
+            throw new IllegalArgumentException("Giảng viên không cần đăng ký khóa học của chính mình");
+        }
         // B5: Báo đã sở hữu nếu đã có enrollment hoặc có đơn PAID
         if (enrollmentRepository.existsByUserIdAndCourseId(userId, courseId)
                 || orderRepository.existsByUserIdAndCourseIdAndStatus(userId, courseId, "PAID")) {
             throw new IllegalArgumentException("Bạn đã sở hữu khóa học này rồi");
         }
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khóa học"));
         if (!"PUBLISHED".equals(course.getStatus())) {
             throw new IllegalArgumentException("Khóa học chưa được mở bán");
         }

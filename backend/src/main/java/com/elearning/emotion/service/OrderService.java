@@ -67,6 +67,10 @@ public class OrderService {
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khóa học"));
 
+        if (course.getTeacher() != null && course.getTeacher().getId().equals(userId)) {
+            throw new IllegalArgumentException("Giảng viên không thể mua khóa học của chính mình");
+        }
+
         if (!"PUBLISHED".equals(course.getStatus())) {
             throw new IllegalArgumentException("Khóa học chưa được công khai");
         }
