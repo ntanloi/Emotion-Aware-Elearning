@@ -37,4 +37,13 @@
     line-height: 1.4;
     color: var(--bad, #dc2626);
   }
+
+  .vocab-audio-grid.is-invalid .dropzone {
+    border-color: var(--bad, #dc2626);
+    background-color: #fef2f2;
+  }
+
+  .vocab-focus-section:focus {
+    outline: none;
+  }
 }

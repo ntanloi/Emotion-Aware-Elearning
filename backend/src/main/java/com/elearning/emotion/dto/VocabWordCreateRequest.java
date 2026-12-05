@@ -3,6 +3,7 @@ package com.elearning.emotion.dto;
 import com.elearning.emotion.util.ValidationPatterns;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -21,6 +22,7 @@ public record VocabWordCreateRequest(
         String imageMediaId,
         String audioUkMediaId,
         String audioUsMediaId,
+        @NotEmpty(message = "Từ vựng phải có ít nhất 1 câu ví dụ")
         @Valid List<VocabExampleRequest> examples
 ) {
     public VocabWordCreateRequest {

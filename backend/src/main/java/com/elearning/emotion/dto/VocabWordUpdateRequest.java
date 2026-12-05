@@ -9,8 +9,7 @@ import java.util.List;
 /**
  * Sua 1 tu vung da tao. Field scalar null = KHONG ghi de (giu nguyen), giong quy uoc o
  * ContentItemUpdateRequest. Rieng `examples`: null = giu nguyen danh sach vi du cu; con neu
- * gui len (ke ca mang rong []) thi GHI DE TOAN BO vi du cu bang danh sach moi - dung y nghia
- * "khong dien vi du nao thi mat sau Flashcard se khong co phan vi du".
+ * gui len thi phai co it nhat 1 vi du va GHI DE TOAN BO vi du cu bang danh sach moi.
  */
 public record VocabWordUpdateRequest(
         @Size(min = 1, max = 40, message = "Từ vựng từ 1 đến 40 ký tự")
@@ -24,6 +23,7 @@ public record VocabWordUpdateRequest(
         String imageMediaId,
         String audioUkMediaId,
         String audioUsMediaId,
+        @Size(min = 1, message = "Từ vựng phải có ít nhất 1 câu ví dụ")
         @Valid List<VocabExampleRequest> examples
 ) {
     public VocabWordUpdateRequest {

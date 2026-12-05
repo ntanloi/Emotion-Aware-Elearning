@@ -11,6 +11,8 @@ import {
   validateRequiredText,
   validateTitle,
   validateVideoUrl,
+  validateVocabAudio,
+  validateVocabExamples,
   validateVocabWord,
 } from '../features/shared/utils/validators.js'
 
@@ -123,6 +125,17 @@ test('validateVocabWord enforces VOC-01 pattern and max 40 chars', () => {
   assert.notEqual(validateVocabWord('tiếng việt'), '')
   assert.notEqual(validateVocabWord('hello!'), '')
   assert.notEqual(validateVocabWord('a'.repeat(41)), '')
+})
+
+test('validateVocabAudio and validateVocabExamples require at least 1 audio and 1 example', () => {
+  assert.notEqual(validateVocabAudio(null, null), '')
+  assert.equal(validateVocabAudio({ fileName: 'uk.mp3' }, null), '')
+  assert.equal(validateVocabAudio(null, { fileName: 'us.mp3' }), '')
+  assert.equal(validateVocabAudio({ fileName: 'uk.mp3' }, { fileName: 'us.mp3' }), '')
+
+  assert.notEqual(validateVocabExamples(null), '')
+  assert.notEqual(validateVocabExamples([]), '')
+  assert.equal(validateVocabExamples([{ sentenceEn: '', sentenceVi: '' }]), '')
 })
 
 test('PART_OF_SPEECH_OPTIONS contains the 6 standard options', () => {
