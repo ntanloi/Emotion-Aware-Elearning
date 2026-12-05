@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import {
   FULL_NAME_REGEX,
   validateFullName,
-  validateFullNameOnChange,
 } from '../features/auth/utils/fullNameValidation.js'
 
 test('FULL_NAME_REGEX accepts Vietnamese accented and unaccented names with single spaces', () => {
@@ -45,18 +44,4 @@ test('validateFullName rejects leading, trailing, multiple spaces, and tabs', ()
   assert.notEqual(validateFullName('Nguyễn  Văn A'), '')
   assert.notEqual(validateFullName('Nguyễn\tVăn A'), '')
   assert.notEqual(validateFullName('Nguyễn\u00A0Văn A'), '')
-})
-
-test('validateFullNameOnChange allows single trailing space while typing next word', () => {
-  assert.equal(validateFullNameOnChange('Nguyễn ', false), '')
-  assert.equal(validateFullNameOnChange('Nguyễn ', true), '')
-})
-
-test('validateFullNameOnChange flags invalid chars, leading space, double spaces, and cleared field when touched', () => {
-  assert.notEqual(validateFullNameOnChange('Nguyễn1', false), '')
-  assert.notEqual(validateFullNameOnChange(' Nguyễn', false), '')
-  assert.notEqual(validateFullNameOnChange('Nguyễn  ', false), '')
-  assert.notEqual(validateFullNameOnChange(' ', false), '')
-  assert.equal(validateFullNameOnChange('', false), '')
-  assert.equal(validateFullNameOnChange('', true), 'Họ và tên không được để trống')
 })

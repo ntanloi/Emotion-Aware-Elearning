@@ -35,10 +35,10 @@ public class VocabWordService {
 
         VocabWord word = VocabWord.builder()
                 .teacher(teacher)
-                .word(req.word())
+                .word(req.word().trim())
                 .ipa(req.ipa())
-                .partOfSpeech(req.partOfSpeech())
-                .meaningVi(req.meaningVi())
+                .partOfSpeech(req.partOfSpeech() != null ? req.partOfSpeech().trim() : null)
+                .meaningVi(req.meaningVi().trim())
                 .image(resolveMedia(req.imageMediaId()))
                 .audioUk(resolveMedia(req.audioUkMediaId()))
                 .audioUs(resolveMedia(req.audioUsMediaId()))
@@ -49,8 +49,8 @@ public class VocabWordService {
             for (var ex : req.examples()) {
                 vocabExampleRepository.save(VocabExample.builder()
                         .word(word)
-                        .sentenceEn(ex.sentenceEn())
-                        .sentenceVi(ex.sentenceVi())
+                        .sentenceEn(ex.sentenceEn().trim())
+                        .sentenceVi(ex.sentenceVi().trim())
                         .audio(resolveMedia(ex.audioMediaId()))
                         .build());
             }
@@ -73,10 +73,10 @@ public class VocabWordService {
     @Transactional
     public VocabWord update(String teacherId, String wordId, VocabWordUpdateRequest req) {
         VocabWord word = getOwnedOrThrow(teacherId, wordId);
-        if (req.word() != null) word.setWord(req.word());
+        if (req.word() != null) word.setWord(req.word().trim());
         if (req.ipa() != null) word.setIpa(req.ipa());
-        if (req.partOfSpeech() != null) word.setPartOfSpeech(req.partOfSpeech());
-        if (req.meaningVi() != null) word.setMeaningVi(req.meaningVi());
+        if (req.partOfSpeech() != null) word.setPartOfSpeech(req.partOfSpeech().trim());
+        if (req.meaningVi() != null) word.setMeaningVi(req.meaningVi().trim());
         if (req.imageMediaId() != null) word.setImage(resolveMedia(req.imageMediaId()));
         if (req.audioUkMediaId() != null) word.setAudioUk(resolveMedia(req.audioUkMediaId()));
         if (req.audioUsMediaId() != null) word.setAudioUs(resolveMedia(req.audioUsMediaId()));
@@ -87,8 +87,8 @@ public class VocabWordService {
             for (var ex : req.examples()) {
                 vocabExampleRepository.save(VocabExample.builder()
                         .word(word)
-                        .sentenceEn(ex.sentenceEn())
-                        .sentenceVi(ex.sentenceVi())
+                        .sentenceEn(ex.sentenceEn().trim())
+                        .sentenceVi(ex.sentenceVi().trim())
                         .audio(resolveMedia(ex.audioMediaId()))
                         .build());
             }

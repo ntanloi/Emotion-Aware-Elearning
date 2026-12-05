@@ -37,7 +37,7 @@ public class ContentGroupService {
         ContentGroup group = ContentGroup.builder()
                 .course(course)
                 .sectionCode(req.sectionCode())
-                .title(req.title())
+                .title(req.title().trim())
                 .orderIndex(nextOrder)
                 .build();
         ContentGroup saved = contentGroupRepository.save(group);
@@ -47,7 +47,7 @@ public class ContentGroupService {
 
     public ContentGroup rename(String teacherId, String groupId, String newTitle) {
         ContentGroup group = getOwnedOrThrow(teacherId, groupId);
-        group.setTitle(newTitle);
+        group.setTitle(newTitle.trim());
         ContentGroup saved = contentGroupRepository.save(group);
         courseService.notifyContentChanged(saved.getCourse());
         return saved;

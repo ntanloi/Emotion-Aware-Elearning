@@ -12,6 +12,7 @@
 @import "./styles/components/course.css";
 @import "./styles/components/flashcard.css";
 @import "./styles/components/teacher.css";
+@import "./styles/components/field-validation.css";
 @import "./styles/components/payment.css";
 @import "./styles/components/admin.css";
 @import "./styles/components/learning.css";

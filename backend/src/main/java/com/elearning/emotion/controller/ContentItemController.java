@@ -121,7 +121,7 @@ public class ContentItemController {
     @PutMapping("/api/content-items/{id}")
     @PreAuthorize("hasRole('TEACHER')")
     public ContentItemDto update(@AuthenticationPrincipal String teacherId, @PathVariable String id,
-                                 @RequestBody ContentItemUpdateRequest req) {
+                                 @Valid @RequestBody ContentItemUpdateRequest req) {
         return ContentItemDto.from(contentItemService.update(teacherId, id, req));
     }
 

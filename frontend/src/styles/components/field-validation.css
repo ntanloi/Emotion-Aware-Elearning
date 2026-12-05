@@ -1,0 +1,40 @@
+@layer components {
+  /* ---------- Validation khi blur (viền đỏ + thông báo lỗi dưới ô nhập) ---------- */
+  input[aria-invalid="true"],
+  textarea[aria-invalid="true"],
+  select[aria-invalid="true"],
+  .field input[aria-invalid="true"],
+  .field textarea[aria-invalid="true"],
+  .field select[aria-invalid="true"],
+  .input[aria-invalid="true"] {
+    border-color: var(--bad, #dc2626) !important;
+    background-color: #fef2f2;
+  }
+
+  input[aria-invalid="true"]:focus,
+  textarea[aria-invalid="true"]:focus,
+  select[aria-invalid="true"]:focus,
+  .field input[aria-invalid="true"]:focus,
+  .field textarea[aria-invalid="true"]:focus,
+  .field select[aria-invalid="true"]:focus,
+  .input[aria-invalid="true"]:focus {
+    border-color: var(--bad, #dc2626) !important;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14) !important;
+    outline: none;
+  }
+
+  .input[aria-invalid="true"]:not(.video-link-input) {
+    margin-bottom: 4px;
+  }
+
+  .field-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    margin-top: 5px;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--bad, #dc2626);
+  }
+}

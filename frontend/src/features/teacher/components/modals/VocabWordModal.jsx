@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import Modal from '@shared/components/ui/Modal.jsx'
+import FieldError from '@shared/components/ui/FieldError.jsx'
+import { useBlurValidation } from '@shared/hooks/useBlurValidation.js'
+import {
+  PART_OF_SPEECH_OPTIONS,
+  validateEnglishSentence,
+  validateRequiredText,
+  validateVocabWord,
+} from '@shared/utils/validators.js'
 import MediaUploader from '@shared/components/ui/MediaUploader.jsx'
 import { uploadMedia } from '@shared/api/media.js'
 import { useCreateVocabWord, useUpdateVocabWord } from '@teacher/hooks/useTeacherVocabWords.js'
@@ -41,8 +49,30 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
   const updateWord = useUpdateVocabWord()
   const saving = submitting || createWord.isPending || updateWord.isPending
 
+  const exEntries = form.examples.flatMap((ex, i) => [
+    [`ex.${i}.en`, ex.sentenceEn],
+    [`ex.${i}.vi`, ex.sentenceVi],
+  ])
+  const values = {
+    word: form.word,
+    meaningVi: form.meaningVi,
+    ...Object.fromEntries(exEntries),
+  }
+  const rules = {
+    word: validateVocabWord,
+    meaningVi: (v) => validateRequiredText(v, { label: 'Nghĩa tiếng Việt' }),
+    ...Object.fromEntries(
+      form.examples.flatMap((_, i) => [
+        [`ex.${i}.en`, (v) => validateEnglishSentence(v)],
+        [`ex.${i}.vi`, (v) => validateRequiredText(v, { label: 'Câu dịch tiếng Việt' })],
+      ])
+    ),
+  }
+  const { errors, field, validateAll, resetTouched } = useBlurValidation(values, rules)
+
   useEffect(() => {
     if (!open) return
+    resetTouched()
     if (word) {
       setForm({
         word: word.word || '',
@@ -61,35 +91,35 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
       setForm(emptyForm)
     }
     setError(null)
-  }, [open, word])
+  }, [open, word, resetTouched])
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
 
-  const addExample = () =>
+  const addExample = () => {
+    resetTouched('ex.')
     setForm((f) => ({ ...f, examples: [...f.examples, { sentenceEn: '', sentenceVi: '', audio: null }] }))
+  }
 
-  const updateExample = (idx, key, value) =>
+  const updateExample = (idx, key, value) => {
+    const normalized =
+      key === 'sentenceEn'
+        ? value.replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+        : value
     setForm((f) => ({
       ...f,
-      examples: f.examples.map((ex, i) => (i === idx ? { ...ex, [key]: value } : ex)),
+      examples: f.examples.map((ex, i) => (i === idx ? { ...ex, [key]: normalized } : ex)),
     }))
+  }
 
-  const removeExample = (idx) =>
+  const removeExample = (idx) => {
+    resetTouched('ex.')
     setForm((f) => ({ ...f, examples: f.examples.filter((_, i) => i !== idx) }))
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError(null)
-    if (!form.word.trim() || !form.meaningVi.trim()) {
-      setError('Vui lòng nhập ít nhất Từ vựng và Nghĩa tiếng Việt')
-      return
-    }
-    // Ví dụ đã thêm thì bắt buộc đủ 2 câu (Anh + Việt) - tránh lưu ví dụ dở dang
-    const invalidExample = form.examples.find((ex) => !ex.sentenceEn.trim() || !ex.sentenceVi.trim())
-    if (invalidExample) {
-      setError('Mỗi ví dụ đã thêm cần đủ câu tiếng Anh và tiếng Việt (hoặc xoá ví dụ đó đi)')
-      return
-    }
+    if (validateAll()) return
 
     setSubmitting(true)
     try {
@@ -133,13 +163,14 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
 
   return (
     <Modal open={open} title={isEdit ? 'Sửa từ vựng' : 'Tạo từ vựng mới'} onClose={onClose} width={620}>
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} noValidate>
         {error && <div className="form-error">{error}</div>}
 
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 16 }}>
           <div className="field">
             <label>Từ vựng *</label>
-            <input type="text" value={form.word} onChange={set('word')} placeholder="VD: nation" autoFocus />
+            <input type="text" {...field('word')} value={form.word} onChange={set('word')} placeholder="VD: nation" autoFocus />
+            <FieldError name="word" error={errors.word} />
           </div>
           <div className="field">
             <label>Phiên âm</label>
@@ -147,13 +178,22 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
           </div>
           <div className="field">
             <label>Từ loại</label>
-            <input type="text" value={form.partOfSpeech} onChange={set('partOfSpeech')} placeholder="VD: n." />
+            <select value={form.partOfSpeech} onChange={set('partOfSpeech')}>
+              <option value="">Chọn từ loại</option>
+              {PART_OF_SPEECH_OPTIONS.map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+              {form.partOfSpeech && !PART_OF_SPEECH_OPTIONS.includes(form.partOfSpeech) && (
+                <option value={form.partOfSpeech}>{form.partOfSpeech} (giá trị cũ)</option>
+              )}
+            </select>
           </div>
         </div>
 
         <div className="field">
           <label>Nghĩa tiếng Việt *</label>
-          <input type="text" value={form.meaningVi} onChange={set('meaningVi')} placeholder="VD: quốc gia" />
+          <input type="text" {...field('meaningVi')} value={form.meaningVi} onChange={set('meaningVi')} placeholder="VD: quốc gia" />
+          <FieldError name="meaningVi" error={errors.meaningVi} />
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
@@ -187,14 +227,28 @@ export default function VocabWordModal({ open, word, onClose, onSaved }) {
                 <span className="text-dim text-sm">Ví dụ {idx + 1}</span>
                 <button type="button" className="icon-btn" onClick={() => removeExample(idx)} title="Xoá ví dụ này"><Trash2 size={13} /></button>
               </div>
-              <input
-                type="text" value={ex.sentenceEn} onChange={(e) => updateExample(idx, 'sentenceEn', e.target.value)}
-                placeholder="Câu tiếng Anh" className="vocab-example-input" style={{ marginBottom: 8 }}
-              />
-              <input
-                type="text" value={ex.sentenceVi} onChange={(e) => updateExample(idx, 'sentenceVi', e.target.value)}
-                placeholder="Câu dịch tiếng Việt" className="vocab-example-input" style={{ marginBottom: 8 }}
-              />
+              <div style={{ marginBottom: 8 }}>
+                <input
+                  type="text"
+                  {...field(`ex.${idx}.en`)}
+                  value={ex.sentenceEn}
+                  onChange={(e) => updateExample(idx, 'sentenceEn', e.target.value)}
+                  placeholder="Câu tiếng Anh"
+                  className="vocab-example-input"
+                />
+                <FieldError name={`ex.${idx}.en`} error={errors[`ex.${idx}.en`]} />
+              </div>
+              <div style={{ marginBottom: 8 }}>
+                <input
+                  type="text"
+                  {...field(`ex.${idx}.vi`)}
+                  value={ex.sentenceVi}
+                  onChange={(e) => updateExample(idx, 'sentenceVi', e.target.value)}
+                  placeholder="Câu dịch tiếng Việt"
+                  className="vocab-example-input"
+                />
+                <FieldError name={`ex.${idx}.vi`} error={errors[`ex.${idx}.vi`]} />
+              </div>
               <MediaUploader type="AUDIO" value={ex.audio} onChange={(a) => updateExample(idx, 'audio', a)} label="Audio đọc câu ví dụ (tuỳ chọn)" deferUpload disabled={saving} />
             </div>
           ))}

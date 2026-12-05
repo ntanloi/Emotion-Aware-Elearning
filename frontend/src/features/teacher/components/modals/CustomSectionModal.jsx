@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import Modal from '@shared/components/ui/Modal.jsx'
+import FieldError from '@shared/components/ui/FieldError.jsx'
+import { useBlurValidation } from '@shared/hooks/useBlurValidation.js'
+import { validateTitle } from '@shared/utils/validators.js'
 import { useCreateCustomSection, useUpdateCustomSection } from '@teacher/hooks/useCustomSections.js'
 import { useAddCourseSection } from '@shared/hooks/useCourses.js'
 import { ALL_STANDARD_SECTIONS } from '@shared/utils/courseSections.js'
@@ -77,9 +80,15 @@ export default function CustomSectionModal({
 
   const saving = createCustom.isPending || updateCustom.isPending || addStandardSection.isPending
 
+  const { errors, field, validateAll, resetTouched } = useBlurValidation(
+    { sectionTitle: customTitle },
+    { sectionTitle: (v) => validateTitle(v, { label: 'Tên mục', max: 100 }) }
+  )
+
   useEffect(() => {
     if (!open) return
     setError(null)
+    resetTouched()
     if (isEdit) {
       setTab('CUSTOM')
       setCustomTitle(section?.title || '')
@@ -90,7 +99,7 @@ export default function CustomSectionModal({
       setCustomTitle('')
       setCustomIcon('pin')
     }
-  }, [open, section, isEdit])
+  }, [open, section, isEdit, resetTouched])
 
   const existingSet = new Set((existingSectionCodes || []).map((c) => (c || '').toUpperCase()))
 
@@ -114,10 +123,7 @@ export default function CustomSectionModal({
   // Xử lý lưu mục tùy chỉnh
   const handleCustomSubmit = async (e) => {
     e.preventDefault()
-    if (!customTitle.trim()) {
-      setError('Vui lòng nhập tên mục nội dung')
-      return
-    }
+    if (validateAll()) return
     setError(null)
     try {
       if (isEdit) {
@@ -332,7 +338,7 @@ export default function CustomSectionModal({
 
       {/* NỘI DUNG TAB 2: MỤC TÙY CHỈNH */}
       {(tab === 'CUSTOM' || isEdit) && (
-        <form onSubmit={handleCustomSubmit}>
+        <form onSubmit={handleCustomSubmit} noValidate>
           <div className="field">
             <label>Biểu tượng mục</label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 8, marginBottom: 12 }}>
@@ -369,11 +375,13 @@ export default function CustomSectionModal({
             <label>Tên mục *</label>
             <input
               type="text"
+              {...field('sectionTitle')}
               value={customTitle}
               onChange={(e) => setCustomTitle(e.target.value)}
               placeholder="VD: Luyện đề thi thử, Bổ sung kiến thức..."
               autoFocus
             />
+            <FieldError name="sectionTitle" error={errors.sectionTitle} />
           </div>
 
           <div className="modal-footer">

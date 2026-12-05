@@ -70,7 +70,7 @@ public class VocabWordController {
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('TEACHER')")
     public VocabWordDto update(@AuthenticationPrincipal String teacherId, @PathVariable String id,
-                               @RequestBody VocabWordUpdateRequest req) {
+                               @Valid @RequestBody VocabWordUpdateRequest req) {
         return vocabWordService.toDto(vocabWordService.update(teacherId, id, req));
     }
 }

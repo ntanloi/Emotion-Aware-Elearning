@@ -1,15 +1,31 @@
 package com.elearning.emotion.dto;
 
+import com.elearning.emotion.util.ValidationPatterns;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 
 public record VocabWordCreateRequest(
-        @NotBlank String word,
+        @NotBlank(message = "Từ vựng không được để trống")
+        @Size(max = 40, message = "Từ vựng tối đa 40 ký tự")
+        @Pattern(regexp = ValidationPatterns.VOCAB_WORD, message = "Từ vựng chỉ gồm chữ cái tiếng Anh, khoảng trắng, gạch nối, dấu nháy đơn và dấu chấm")
+        String word,
         String ipa,
+        @Size(max = 30, message = "Từ loại tối đa 30 ký tự")
         String partOfSpeech,
-        @NotBlank String meaningVi,
+        @NotBlank(message = "Nghĩa tiếng Việt không được để trống")
+        @Size(max = 500, message = "Nghĩa tiếng Việt tối đa 500 ký tự")
+        String meaningVi,
         String imageMediaId,
         String audioUkMediaId,
         String audioUsMediaId,
-        List<VocabExampleRequest> examples
-) {}
+        @Valid List<VocabExampleRequest> examples
+) {
+    public VocabWordCreateRequest {
+        if (word != null) word = word.trim();
+        if (partOfSpeech != null) partOfSpeech = partOfSpeech.trim();
+        if (meaningVi != null) meaningVi = meaningVi.trim();
+    }
+}

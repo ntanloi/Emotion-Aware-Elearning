@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import * as authApi from '@auth/api/auth.js'
+import { validateOtp } from '@shared/utils/validators.js'
 import {
   GraduationCap,
   Mail,
@@ -24,6 +25,7 @@ export default function ForgotPasswordPage() {
   const [step, setStep] = useState('EMAIL')
   const [email, setEmail] = useState('')
   const [otp, setOtp] = useState('')
+  const [otpError, setOtpError] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -66,6 +68,7 @@ export default function ForgotPasswordPage() {
       if (res.devOtp) {
         setOtp(res.devOtp)
       }
+      setOtpError('')
       setStep('OTP')
       setCountdown(60)
     } catch (err) {
@@ -84,8 +87,9 @@ export default function ForgotPasswordPage() {
     e.preventDefault()
     setError('')
 
-    if (!otp.trim() || otp.trim().length < 4) {
-      setError('Vui lòng nhập đầy đủ mã OTP gồm 6 chữ số')
+    const otpErr = validateOtp(otp)
+    if (otpErr) {
+      setOtpError(otpErr)
       return
     }
     if (!newPassword || newPassword.length < 6) {
@@ -322,7 +326,7 @@ export default function ForgotPasswordPage() {
                   </div>
                 )}
 
-                <form onSubmit={handleResetPassword}>
+                <form onSubmit={handleResetPassword} noValidate>
                   <div className="auth-modern-email-chip">
                     <div>
                       Gửi tới: <strong>{email}</strong>
@@ -331,6 +335,7 @@ export default function ForgotPasswordPage() {
                       type="button"
                       onClick={() => {
                         setStep('EMAIL')
+                        setOtpError('')
                         setError('')
                         setInfoMsg('')
                       }}
@@ -346,16 +351,28 @@ export default function ForgotPasswordPage() {
                     </label>
                     <div className="auth-modern-input-wrap">
                       <input
-                        className="auth-modern-input input-otp"
+                        className={`auth-modern-input input-otp${otpError ? ' is-invalid' : ''}`}
                         type="text"
+                        inputMode="numeric"
                         maxLength={6}
                         placeholder="123456"
                         value={otp}
-                        onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                        required
+                        onChange={(e) => {
+                          const v = e.target.value.replace(/\D/g, '')
+                          setOtp(v)
+                          if (otpError) setOtpError(validateOtp(v))
+                        }}
+                        onBlur={() => setOtpError(validateOtp(otp))}
+                        aria-invalid={Boolean(otpError)}
                         autoFocus
                       />
                     </div>
+                    {otpError && (
+                      <p className="auth-modern-field-error" role="alert">
+                        <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                        <span>{otpError}</span>
+                      </p>
+                    )}
                     <div className="auth-modern-otp-timer">
                       <span>Mã có hiệu lực trong 5 phút</span>
                       <button
@@ -445,6 +462,7 @@ export default function ForgotPasswordPage() {
                       className="auth-modern-btn-secondary"
                       onClick={() => {
                         setStep('EMAIL')
+                        setOtpError('')
                         setError('')
                       }}
                     >

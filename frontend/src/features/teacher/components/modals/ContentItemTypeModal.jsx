@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import Modal from '@shared/components/ui/Modal.jsx'
+import FieldError from '@shared/components/ui/FieldError.jsx'
+import { useBlurValidation } from '@shared/hooks/useBlurValidation.js'
+import { validateInteger, validateTitle } from '@shared/utils/validators.js'
 import { useCreateContentItem } from '@teacher/hooks/useTeacherContentItems.js'
 import { ActivityTypeIcon } from '@shared/components/ui/AppIcons.jsx'
 import { ArrowLeft } from 'lucide-react'
@@ -54,27 +57,37 @@ export default function ContentItemTypeModal({ open, courseId, groupId, section,
   const hidden = HIDDEN_TYPES_BY_SECTION[section]
   const visibleTypes = hidden ? TYPES.filter((t) => !hidden.has(t.value)) : TYPES
 
+  const { errors, field, validateAll, resetTouched } = useBlurValidation(
+    { itemTitle: title, timeLimit: timeLimitMinutes },
+    {
+      itemTitle: (v) => validateTitle(v, { label: 'Tiêu đề hoạt động' }),
+      timeLimit: (v) =>
+        type === 'PRACTICE_TEST'
+          ? validateInteger(v, { label: 'Giới hạn thời gian', min: 1, max: 300 })
+          : '',
+    }
+  )
+
   useEffect(() => {
     if (!open) return
     setType(null)
     setTitle('')
     setTimeLimitMinutes('')
     setError(null)
-  }, [open])
+    resetTouched()
+  }, [open, resetTouched])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!title.trim()) {
-      setError('Vui lòng nhập tiêu đề hoạt động')
-      return
-    }
+    if (validateAll()) return
     setError(null)
     try {
       const created = await createItem.mutateAsync({
         groupId: groupId || null,
         type,
         title: title.trim(),
-        timeLimitMinutes: timeLimitMinutes === '' ? null : Number(timeLimitMinutes),
+        timeLimitMinutes:
+          type === 'PRACTICE_TEST' && timeLimitMinutes !== '' ? Number(timeLimitMinutes) : null,
       })
       onClose?.()
       onCreated?.(created)
@@ -105,14 +118,18 @@ export default function ContentItemTypeModal({ open, courseId, groupId, section,
       )}
 
       {type && (
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           {error && <div className="form-error">{error}</div>}
 
           <button
             type="button"
             className="text-dim text-sm flex-row"
             style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, marginBottom: 16, gap: 5, alignItems: 'center' }}
-            onClick={() => setType(null)}
+            onClick={() => {
+              setType(null)
+              setError(null)
+              resetTouched()
+            }}
           >
             <ArrowLeft size={14} />
             <span>Đổi loại hoạt động ({TYPES.find((t) => t.value === type)?.label})</span>
@@ -122,23 +139,27 @@ export default function ContentItemTypeModal({ open, courseId, groupId, section,
             <label>Tiêu đề hoạt động *</label>
             <input
               type="text"
+              {...field('itemTitle')}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={type === 'VOCAB_SET' ? 'VD: Danh từ - Bộ từ vựng cơ bản' : 'VD: Video bài giảng: Lý thuyết (phần 1)'}
               autoFocus
             />
+            <FieldError name="itemTitle" error={errors.itemTitle} />
           </div>
 
           {type === 'PRACTICE_TEST' && (
             <div className="field">
               <label>Giới hạn thời gian (phút)</label>
               <input
-                type="number"
-                min="0"
+                type="text"
+                inputMode="numeric"
+                {...field('timeLimit')}
                 value={timeLimitMinutes}
                 onChange={(e) => setTimeLimitMinutes(e.target.value)}
                 placeholder="Để trống = không giới hạn"
               />
+              <FieldError name="timeLimit" error={errors.timeLimit} />
             </div>
           )}
 

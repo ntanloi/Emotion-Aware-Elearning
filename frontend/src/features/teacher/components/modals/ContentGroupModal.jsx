@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import Modal from '@shared/components/ui/Modal.jsx'
+import FieldError from '@shared/components/ui/FieldError.jsx'
+import { useBlurValidation } from '@shared/hooks/useBlurValidation.js'
+import { validateTitle } from '@shared/utils/validators.js'
 import { useCreateContentGroup, useRenameContentGroup } from '@teacher/hooks/useTeacherContentGroups.js'
 import { useCreateContentItem } from '@teacher/hooks/useTeacherContentItems.js'
 
@@ -30,18 +33,21 @@ export default function ContentGroupModal({ open, courseId, section, group, onCl
   const createItem = useCreateContentItem(courseId, section)
   const saving = createGroup.isPending || renameGroup.isPending || createItem.isPending
 
+  const { errors, field, validateAll, resetTouched } = useBlurValidation(
+    { groupTitle: title },
+    { groupTitle: (v) => validateTitle(v, { label: 'Tên Nhóm hoạt động' }) }
+  )
+
   useEffect(() => {
     if (!open) return
     setTitle(group?.title || '')
     setError(null)
-  }, [open, group])
+    resetTouched()
+  }, [open, group, resetTouched])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!title.trim()) {
-      setError('Vui lòng nhập tên Nhóm hoạt động')
-      return
-    }
+    if (validateAll()) return
     setError(null)
     try {
       if (isEdit) {
@@ -67,17 +73,19 @@ export default function ContentGroupModal({ open, courseId, section, group, onCl
 
   return (
     <Modal open={open} title={isEdit ? 'Sửa tên Nhóm hoạt động' : 'Thêm Nhóm hoạt động'} onClose={onClose} width={420}>
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} noValidate>
         {error && <div className="form-error">{error}</div>}
         <div className="field">
           <label>Tên Nhóm hoạt động *</label>
           <input
             type="text"
+            {...field('groupTitle')}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="VD: Danh từ, Kiến thức cơ bản 2: mệnh đề và câu..."
             autoFocus
           />
+          <FieldError name="groupTitle" error={errors.groupTitle} />
         </div>
         <div className="modal-footer">
           <button type="button" className="btn secondary" onClick={onClose} disabled={saving}>Huỷ</button>

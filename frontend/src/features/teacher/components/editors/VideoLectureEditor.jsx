@@ -6,6 +6,9 @@ import { VIDEO_THEORY_TEMPLATES, findEmptySections } from '@shared/components/ui
 import { useUpdateContentItem } from '@teacher/hooks/useTeacherContentItems.js'
 import { linkMedia } from '@shared/api/media.js'
 import { useToast } from '@shared/context/AppUIContext.jsx'
+import FieldError from '@shared/components/ui/FieldError.jsx'
+import { useBlurValidation } from '@shared/hooks/useBlurValidation.js'
+import { validateVideoUrl } from '@shared/utils/validators.js'
 import { UploadCloud, Link as LinkIcon, Film, Check, ExternalLink, AlertCircle, Sparkles, Clock } from 'lucide-react'
 
 import { formatVnTime } from '@shared/utils/dateTime.js'
@@ -26,6 +29,11 @@ export default function VideoLectureEditor({ item }) {
   const [linkUrl, setLinkUrl] = useState('')
   const [linkSaving, setLinkSaving] = useState(false)
   const [error, setError] = useState(null)
+
+  const { errors, field, validateAll, resetTouched } = useBlurValidation(
+    { videoLink: linkUrl },
+    { videoLink: (v) => validateVideoUrl(v) }
+  )
 
   const [html, setHtml] = useState(item.bodyHtml || '')
   const [dirty, setDirty] = useState(false)
@@ -120,7 +128,7 @@ export default function VideoLectureEditor({ item }) {
 
   const handleSaveLink = async (e) => {
     e.preventDefault()
-    if (!linkUrl.trim()) return
+    if (validateAll()) return
     setError(null)
     setLinkSaving(true)
     try {
@@ -129,6 +137,7 @@ export default function VideoLectureEditor({ item }) {
       await updateItem.mutateAsync({ id: item.id, payload: { videoMediaId: asset.id } })
       setVideo({ url: asset.url, fileName: asset.fileName })
       setLinkUrl('')
+      resetTouched()
     } catch (err) {
       console.error('Lỗi lưu link video:', err)
       const msg = err.response?.data?.message || err.response?.data?.error || err.message
@@ -244,29 +253,30 @@ export default function VideoLectureEditor({ item }) {
               </div>
             ) : null}
 
-            <form onSubmit={handleSaveLink} className="video-link-form">
+            <form onSubmit={handleSaveLink} noValidate className="video-link-form">
               <div className="video-link-input-wrap">
                 <ExternalLink
                   size={15}
                   className="video-link-input-icon"
                 />
                 <input
-                  type="url"
+                  type="text"
                   className="input video-link-input"
+                  {...field('videoLink')}
                   placeholder="Dán đường dẫn video (VD: https://.../video.mp4 hoặc link trực tiếp)"
                   value={linkUrl}
                   onChange={(e) => setLinkUrl(e.target.value)}
-                  required
                 />
               </div>
               <button
                 type="submit"
                 className="btn video-link-submit-btn"
-                disabled={linkSaving || !linkUrl.trim()}
+                disabled={linkSaving}
               >
                 {linkSaving ? 'Đang lưu...' : 'Lưu link'}
               </button>
             </form>
+            <FieldError name="videoLink" error={errors.videoLink} />
           </div>
         )}
       </div>

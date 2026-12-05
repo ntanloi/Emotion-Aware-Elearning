@@ -6,6 +6,11 @@ import com.elearning.emotion.entity.User;
 import com.elearning.emotion.repository.MediaAssetRepository;
 import com.elearning.emotion.repository.UserRepository;
 import com.elearning.emotion.service.storage.FileStorageService;
+import com.elearning.emotion.util.ValidationPatterns;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -51,27 +56,44 @@ public class MediaController {
         return MediaAssetDto.from(mediaAssetRepository.save(asset));
     }
 
-    public record MediaLinkRequest(String url, String fileName, FileStorageService.MediaCategory type) {}
+    public record MediaLinkRequest(
+            @NotBlank(message = "Đường dẫn (URL) không được để trống")
+            @Size(max = 2000, message = "Đường dẫn tối đa 2000 ký tự")
+            @Pattern(regexp = ValidationPatterns.HTTP_URL, message = "Đường dẫn phải bắt đầu bằng http:// hoặc https://")
+            String url,
+            String fileName,
+            FileStorageService.MediaCategory type
+    ) {
+        public MediaLinkRequest {
+            if (url != null) url = url.trim();
+        }
+    }
 
     @PostMapping("/link")
     public MediaAssetDto createFromLink(
             @AuthenticationPrincipal String userId,
-            @RequestBody MediaLinkRequest req
+            @Valid @RequestBody MediaLinkRequest req
     ) {
-        if (req.url() == null || req.url().isBlank()) {
-            throw new IllegalArgumentException("Đường dẫn (URL) không được để trống");
+        String cleanUrl = req.url().trim();
+        FileStorageService.MediaCategory category = req.type() != null
+                ? req.type()
+                : FileStorageService.MediaCategory.VIDEO;
+        if (category == FileStorageService.MediaCategory.VIDEO && !ValidationPatterns.isSupportedVideoUrl(cleanUrl)) {
+            throw new IllegalArgumentException(
+                    "Link video chưa được hỗ trợ. Chỉ hỗ trợ link YouTube, Google Drive (dạng .../file/d/...) hoặc file .mp4/.webm/.ogg/.m4v");
         }
+
         User uploader = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Khong tim thay nguoi dung"));
 
         String name = (req.fileName() != null && !req.fileName().isBlank())
-                ? req.fileName()
-                : (req.type() == FileStorageService.MediaCategory.VIDEO ? "Video liên kết" : "Liên kết ngoài");
+                ? req.fileName().trim()
+                : (category == FileStorageService.MediaCategory.VIDEO ? "Video liên kết" : "Liên kết ngoài");
 
         MediaAsset asset = MediaAsset.builder()
                 .uploader(uploader)
-                .type(req.type() != null ? req.type().name() : FileStorageService.MediaCategory.VIDEO.name())
-                .url(req.url().trim())
+                .type(category.name())
+                .url(cleanUrl)
                 .fileName(name)
                 .publicId(null)
                 .durationSec(null)

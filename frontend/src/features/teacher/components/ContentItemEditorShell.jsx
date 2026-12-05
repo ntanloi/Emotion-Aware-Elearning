@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Pencil, Home, ChevronRight, ArrowLeft, UploadCloud } from 'lucide-react'
+import FieldError from '@shared/components/ui/FieldError.jsx'
+import { validateTitle } from '@shared/utils/validators.js'
 import { useUpdateContentItem } from '@teacher/hooks/useTeacherContentItems.js'
 import { useCourse } from '@shared/hooks/useCourses.js'
 import TeacherCourseShell from '@teacher/components/TeacherCourseShell.jsx'
@@ -36,12 +38,24 @@ export default function ContentItemEditorShell({ item, children }) {
 
   const [editingTitle, setEditingTitle] = useState(false)
   const [title, setTitle] = useState(item.title)
+  const [titleError, setTitleError] = useState('')
+  const cancelledRef = useRef(false)
   const [publishModalOpen, setPublishModalOpen] = useState(false)
 
   const courseTitle = item.courseTitle || course?.title || 'Khóa học'
   const sectionLabel = SECTION_LABELS[item.sectionCode] || item.sectionCode || 'Mục bài học'
 
   const saveTitle = async () => {
+    if (cancelledRef.current) {
+      cancelledRef.current = false
+      return
+    }
+    const err = validateTitle(title, { label: 'Tiêu đề hoạt động' })
+    if (err) {
+      setTitleError(err)
+      return
+    }
+    setTitleError('')
     setEditingTitle(false)
     const trimmed = title.trim()
     if (trimmed && trimmed !== item.title) {
@@ -52,7 +66,9 @@ export default function ContentItemEditorShell({ item, children }) {
   }
 
   const cancelTitle = () => {
+    cancelledRef.current = true
     setTitle(item.title)
+    setTitleError('')
     setEditingTitle(false)
   }
 
@@ -192,12 +208,17 @@ export default function ContentItemEditorShell({ item, children }) {
             type="text"
             autoFocus
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value)
+              if (titleError) setTitleError(validateTitle(e.target.value, { label: 'Tiêu đề hoạt động' }))
+            }}
             onBlur={saveTitle}
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur()
               if (e.key === 'Escape') cancelTitle()
             }}
+            aria-invalid={titleError ? 'true' : undefined}
+            aria-describedby={titleError ? 'itemTitleInline-error' : undefined}
             style={{
               fontSize: 22,
               fontWeight: 700,
@@ -230,6 +251,7 @@ export default function ContentItemEditorShell({ item, children }) {
         )}
         {updateItem.isPending && <span className="text-dim text-sm">Đang lưu...</span>}
       </div>
+      <FieldError name="itemTitleInline" error={titleError} />
 
       {/* Banner thông báo lỗi kiểm duyệt trực tiếp và nút thẩm định lại tức thì */}
       <div className="content-editor-banner-slot">

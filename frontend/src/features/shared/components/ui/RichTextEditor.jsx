@@ -37,12 +37,7 @@ import Audio from './tiptap-audio-extension.js'
 import { uploadMedia } from '@shared/api/media.js'
 import { createHintExtension } from './editorTemplates.js'
 import { useToast, usePrompt } from '@shared/context/AppUIContext.jsx'
-
-/** Chỉ chấp nhận URL tuyệt đối (http/https), URL giao thức tương đối (//) hoặc đường dẫn gốc (/) */
-const validateMediaUrl = (value) =>
-  /^(https?:)?\/\/\S+$|^\/\S+$/i.test(value)
-    ? null
-    : 'URL không hợp lệ. Vui lòng nhập địa chỉ bắt đầu bằng http://, https:// hoặc /.'
+import { validateMediaUrl } from '@shared/utils/validators.js'
 
 /**
  * Chèn 1 file ảnh/audio (đã kéo-thả hoặc dán) vào editor: upload lên server qua endpoint
