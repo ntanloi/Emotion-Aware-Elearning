@@ -24,7 +24,9 @@ import {
   PlusCircle,
   Info,
   Check,
+  BookOpen,
 } from 'lucide-react'
+import CourseRulesModal from '@teacher/components/modals/CourseRulesModal.jsx'
 
 // Định nghĩa tiêu chuẩn số lượng tối thiểu cho từng phần theo chuẩn kiểm định TOEIC
 const SECTION_STANDARDS = {
@@ -132,6 +134,7 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
   const [error, setError] = useState(null)
   const [filterTab, setFilterTab] = useState('ALL') // 'ALL' | 'IN_PROGRESS' | 'PASSED'
   const [resultModal, setResultModal] = useState(null) // { type: 'SUCCESS' | 'ERROR', title: string, message: string }
+  const [rulesOpen, setRulesOpen] = useState(false)
 
   const submitCourse = useSubmitCourse()
 
@@ -170,6 +173,7 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
     if (isOpen) {
       loadReadiness()
       setResultModal(null)
+      setRulesOpen(false)
     }
   }, [isOpen, courseId])
 
@@ -310,6 +314,21 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              type="button"
+              onClick={() => setRulesOpen(true)}
+              title="Xem quy tắc soạn khóa học"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                padding: '6px 12px', fontSize: 14, fontWeight: 500,
+                background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)',
+                borderRadius: 6, cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <BookOpen size={14} />
+              <span>Quy tắc</span>
+            </button>
             <button
               type="button"
               onClick={loadReadiness}
@@ -963,6 +982,10 @@ export default function CourseReadinessModal({ isOpen, onClose, courseId, onSubm
           </div>
         </div>
       )}
+      <CourseRulesModal
+        isOpen={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+      />
     </div>,
     document.body
   )
