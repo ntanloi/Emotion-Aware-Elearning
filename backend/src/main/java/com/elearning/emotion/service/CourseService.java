@@ -301,7 +301,7 @@ public class CourseService {
                 .filter(i -> !decisionMap.containsKey(i.getIssueKey()))
                 .count();
         if (undecidedErrors > 0) {
-            throw new IllegalStateException("Không thể phê duyệt: Còn " + undecidedErrors + " lỗi ERROR bắt buộc kiểm duyệt viên phải quyết định (Chấp nhận / Bỏ qua / Yêu cầu sửa).");
+            throw new IllegalStateException("Không thể phê duyệt: Còn " + undecidedErrors + " lỗi ERROR bắt buộc kiểm duyệt viên phải quyết định (Chấp nhận ngoại lệ / Yêu cầu sửa).");
         }
 
         // Ràng buộc 3: Không còn quyết định NEED_FIX (blockOnNeedFix)

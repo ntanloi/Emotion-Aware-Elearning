@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   AlertCircle,
   CheckCircle2,
-  XCircle,
   Check,
   X,
   Wrench,
@@ -47,7 +46,6 @@ const PRESET_QUICK_NOTES = [
 
 export default function AiReportPanel({
   moderationData,
-  readinessData,
   aiReport,
   isModifiedAfterPublish,
   course,
@@ -57,24 +55,9 @@ export default function AiReportPanel({
   onDecision,
   decidingIssueId,
 }) {
-  const [filterTab, setFilterTab] = useState('ALL') // ALL | ERROR | WARNING | INFO | NEED_FIX | READINESS
+  const [filterTab, setFilterTab] = useState('ALL') // ALL | ERROR | WARNING | INFO | NEED_FIX
   const [activeNoteInputId, setActiveNoteInputId] = useState(null)
   const [noteText, setNoteText] = useState('')
-
-  // Dữ liệu điều kiện gửi duyệt (Readiness)
-  const readiness = useMemo(() => {
-    if (readinessData) return readinessData
-    if (moderationData?.readinessSnapshot) {
-      try {
-        return typeof moderationData.readinessSnapshot === 'string'
-          ? JSON.parse(moderationData.readinessSnapshot)
-          : moderationData.readinessSnapshot
-      } catch (e) {
-        return null
-      }
-    }
-    return null
-  }, [readinessData, moderationData])
 
   // Danh sách issues ưu tiên từ hệ thống mới (moderationData) hoặc fallback từ aiReport
   const issues = useMemo(() => {
@@ -271,102 +254,10 @@ export default function AiReportPanel({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => setFilterTab('READINESS')}
-          style={{
-            border: 'none',
-            background: filterTab === 'READINESS' ? 'var(--surface)' : 'transparent',
-            color: filterTab === 'READINESS' ? 'var(--info)' : 'var(--text-muted)',
-            boxShadow: filterTab === 'READINESS' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-            padding: '5px 7px',
-            borderRadius: 6,
-            fontSize: 12,
-            fontWeight: filterTab === 'READINESS' ? 700 : 500,
-            cursor: 'pointer',
-            marginLeft: 'auto',
-            whiteSpace: 'nowrap',
-            transition: 'all 0.15s ease',
-          }}
-        >
-          Điều kiện
-        </button>
       </div>
 
-      {filterTab === 'READINESS' ? (
-        <div style={{ maxHeight: 420, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
-          {readiness?.sections && readiness.sections.length > 0 ? (
-            readiness.sections.map((sec) => (
-              <div
-                key={sec.code}
-                style={{
-                  background: 'var(--surface)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 8,
-                  padding: '10px 12px',
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <strong style={{ color: 'var(--text)', fontSize: 14 }}>{sec.label || sec.code}</strong>
-                  <span
-                    style={{
-                      fontSize: 10.5,
-                      fontWeight: 700,
-                      padding: '2px 7px',
-                      borderRadius: 4,
-                      background: sec.status === 'MET' ? 'var(--good-soft)' : 'var(--bad-soft)',
-                      color: sec.status === 'MET' ? 'var(--c-success)' : 'var(--c-danger)',
-                      border: `1px solid ${sec.status === 'MET' ? 'var(--good-border)' : 'var(--bad-border)'}`,
-                    }}
-                  >
-                    {sec.status === 'MET' ? 'ĐẠT' : 'CHƯA ĐẠT'}
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {sec.requirements?.map((req) => (
-                    <div
-                      key={req.key}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        padding: '4px 0',
-                        borderBottom: '1px dashed var(--surface-2)',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        {req.met ? (
-                          <CheckCircle2 size={14} style={{ color: 'var(--c-success)', flexShrink: 0 }} />
-                        ) : req.severity === 'BLOCKER' ? (
-                          <XCircle size={14} style={{ color: 'var(--c-danger)', flexShrink: 0 }} />
-                        ) : (
-                          <AlertTriangle size={14} style={{ color: 'var(--c-warning)', flexShrink: 0 }} />
-                        )}
-                        <span style={{ color: req.met ? 'var(--text-dim)' : 'var(--c-danger)', fontSize: 12 }}>
-                          {req.label}
-                        </span>
-                      </div>
-
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap', fontWeight: 500 }}>
-                        {req.actual !== undefined && req.required !== undefined ? `${req.actual} / ${req.required}` : ''}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))
-          ) : (
-            <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-muted)' }}>
-              Chưa có dữ liệu điều kiện gửi duyệt của khóa học này.
-            </div>
-          )}
-        </div>
-      ) : (
-        /* Danh sách Issues */
-        <div style={{ maxHeight: 420, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {/* Danh sách Issues */}
+      <div style={{ maxHeight: 420, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
           {filteredIssues.map((issue) => {
             const isError = issue.severity === 'ERROR' || issue.severity === 'BLOCKER'
             const isWarning = issue.severity === 'WARNING'
@@ -549,13 +440,13 @@ export default function AiReportPanel({
                     )}
                   </div>
 
-                  {/* 3 Nút quyết định thẩm định */}
+                  {/* 2 Nút quyết định thẩm định */}
                   <div style={{ display: 'flex', gap: 5 }}>
                     <button
                       type="button"
                       disabled={isDeciding}
                       onClick={() => handleConfirmDecision(issue.id, 'ACCEPT')}
-                      title="Chấp nhận ngoại lệ (Bỏ qua cảnh báo, không bắt buộc giảng viên phải sửa)"
+                      title="Chấp nhận ngoại lệ (không bắt buộc giảng viên phải sửa)"
                       style={{
                         border: `1px solid ${decision === 'ACCEPT' ? 'var(--c-success)' : 'var(--good-border)'}`,
                         background: decision === 'ACCEPT' ? 'var(--c-success)' : 'var(--good-soft)',
@@ -569,26 +460,6 @@ export default function AiReportPanel({
                       }}
                     >
                       Chấp nhận ngoại lệ
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isDeciding}
-                      onClick={() => handleConfirmDecision(issue.id, 'DISMISS')}
-                      title="Bỏ qua cảnh báo này"
-                      style={{
-                        border: `1px solid ${decision === 'DISMISS' ? 'var(--text-muted)' : 'var(--border)'}`,
-                        background: decision === 'DISMISS' ? 'var(--text-muted)' : 'var(--bg)',
-                        color: decision === 'DISMISS' ? 'var(--surface)' : 'var(--text-dim)',
-                        padding: '4px 9px',
-                        borderRadius: 6,
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      Bỏ qua
                     </button>
 
                     <button
@@ -720,8 +591,7 @@ export default function AiReportPanel({
               <span>Không có vấn đề nào trong danh mục này.</span>
             </div>
           )}
-        </div>
-      )}
+      </div>
 
       {/* Nút chạy lại kiểm tra tự động */}
       <button
