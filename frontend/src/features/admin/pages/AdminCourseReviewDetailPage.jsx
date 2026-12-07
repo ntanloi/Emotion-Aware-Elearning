@@ -36,7 +36,6 @@ export default function AdminCourseReviewDetailPage() {
   const [data, setData] = useState(null)
   const [previewData, setPreviewData] = useState(null)
   const [moderationData, setModerationData] = useState(null)
-  const [readinessData, setReadinessData] = useState(null)
   const [decidingIssueId, setDecidingIssueId] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -70,22 +69,17 @@ export default function AdminCourseReviewDetailPage() {
   const loadWorkspace = async () => {
     try {
       setLoading(true)
-      const [reviewDetails, preview, moderation, readiness] = await Promise.all([
+      const [reviewDetails, preview, moderation] = await Promise.all([
         adminApi.getCourseReviewDetails(courseId),
         adminApi.getCoursePreview(courseId),
         adminApi.getCourseModeration(courseId).catch((err) => {
           console.warn('Chưa có dữ liệu moderation mới:', err)
           return null
         }),
-        adminApi.getCourseReadiness(courseId).catch((err) => {
-          console.warn('Không thể nạp dữ liệu readiness:', err)
-          return null
-        }),
       ])
       setData(reviewDetails)
       setPreviewData(preview)
       setModerationData(moderation)
-      setReadinessData(readiness)
 
       // Tìm khóa học tiếp theo trong hàng đợi chờ duyệt (FIFO)
       try {
@@ -130,7 +124,7 @@ export default function AdminCourseReviewDetailPage() {
       await adminApi.updateIssueDecision(issueId, { decision, note })
       toast.success(
         decision === 'ACCEPT'
-          ? 'Đã chấp nhận ngoại lệ (bỏ qua cảnh báo)'
+          ? 'Đã chấp nhận ngoại lệ (không bắt buộc giảng viên phải sửa)'
           : decision === 'DISMISS'
           ? 'Đã bỏ qua cảnh báo'
           : 'Đã đánh dấu yêu cầu giảng viên sửa'
@@ -412,7 +406,6 @@ export default function AdminCourseReviewDetailPage() {
           <AiReportPanel
             aiReport={aiReport}
             moderationData={moderationData}
-            readinessData={readinessData}
             onDecision={handleIssueDecision}
             decidingIssueId={decidingIssueId}
             isModifiedAfterPublish={isModifiedAfterPublish}

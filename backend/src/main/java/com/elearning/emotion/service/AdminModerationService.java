@@ -155,7 +155,7 @@ public class AdminModerationService {
             blockReasons.add("Tiến trình kiểm tra chưa hoàn tất (Trạng thái: " + run.getStatus() + ")");
         }
         if (undecidedErrors > 0) {
-            blockReasons.add(String.format("Còn %d lỗi ERROR bắt buộc kiểm duyệt viên phải quyết định (Chấp nhận / Bỏ qua / Yêu cầu sửa).", undecidedErrors));
+            blockReasons.add(String.format("Còn %d lỗi ERROR bắt buộc kiểm duyệt viên phải quyết định (Chấp nhận ngoại lệ / Yêu cầu sửa).", undecidedErrors));
         }
         if (needFixCount > 0) {
             blockReasons.add(String.format("Còn %d vấn đề đang yêu cầu giảng viên sửa đổi (NEED_FIX). Không thể phê duyệt khi còn yêu cầu sửa.", needFixCount));
