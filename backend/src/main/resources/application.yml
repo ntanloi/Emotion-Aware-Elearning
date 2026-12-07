@@ -97,13 +97,13 @@ app:
     default-mode: frame
     batch-size: 6
     capture-interval-seconds: 10
-    min-confidence-threshold: 0.5   # BR-11
+    min-confidence-threshold: 0.5 # BR-11
     alert:
       student-neg-threshold: ${EMOTION_ALERT_STUDENT_NEG_THRESHOLD:0.5}
       min-valid-samples-per-bucket: ${EMOTION_ALERT_MIN_VALID_SAMPLES:3}
       min-neg-buckets-per-episode: ${EMOTION_ALERT_MIN_NEG_BUCKETS:2}
       max-recovery-gap-buckets: ${EMOTION_ALERT_MAX_RECOVERY_GAP:3}
-      reaction-lag-seconds: ${EMOTION_ALERT_REACTION_LAG:5}
+      reaction-lag-seconds: ${EMOTION_ALERT_REACTION_LAG:0}
       min-students: ${EMOTION_ALERT_MIN_STUDENTS:5}
       negative-ratio-threshold: ${EMOTION_ALERT_NEGATIVE_RATIO:0.30}
       std-dev-multiplier: ${EMOTION_ALERT_STD_DEV:1.5}
@@ -136,29 +136,29 @@ app:
     min-payout-amount: ${MIN_PAYOUT_AMOUNT:50000}
     order-expire-hours: ${ORDER_EXPIRE_HOURS:24}
   reward:
-    tracking-enabled: true          # luôn theo dõi lượt xem (phục vụ chạy bóng)
-    enabled: ${REWARD_ENABLED:true}  # GĐ 0: bật giữ 10% escrow phục vụ chương trình thưởng & kiểm soát chất lượng
+    tracking-enabled: true # luôn theo dõi lượt xem (phục vụ chạy bóng)
+    enabled: ${REWARD_ENABLED:true} # GĐ 0: bật giữ 10% escrow phục vụ chương trình thưởng & kiểm soát chất lượng
     escrow-percent: 10
     required-video-percent: 70
     max-bad-percent: 30
     min-coverage-percent: 90
     bin-seconds: 10
     max-playback-rate: 1.5
-    holding-days: 180               # giá trị dự phòng khi đơn không có hạn khóa
+    holding-days: 180 # giá trị dự phòng khi đơn không có hạn khóa
     attempt-window-hours: 24
-    face-lost-pause-batches: 5      # số lô liên tiếp toàn NO_FACE thì tạm dừng (1 lô khoảng 1 giây)
-    face-lost-max-minutes: 10       # rời cam quá lâu thì đóng phiên
+    face-lost-pause-batches: 5 # số lô liên tiếp toàn NO_FACE thì tạm dừng (1 lô khoảng 1 giây)
+    face-lost-max-minutes: 10 # rời cam quá lâu thì đóng phiên
     policy-version: v1
     frames-per-second: 5
     min-access-months: 6
     start-deadline-days: 365
     bored-idle:
-      counts-as-bad: false          # chỉ bật sau khi chạy bóng xác nhận nhãn BORED đáng tin (mục 8.6)
-      min-confidence: 0.7           # khung BORED độ tin cậy thấp coi như cảm xúc khác
+      counts-as-bad: false # chỉ bật sau khi chạy bóng xác nhận nhãn BORED đáng tin (mục 8.6)
+      min-confidence: 0.7 # khung BORED độ tin cậy thấp coi như cảm xúc khác
       run-min-seconds: 60
       run-max-seconds: 300
-      run-video-percent: 10         # giới hạn = 10% thời lượng video, kẹp trong [60, 300] giây
-      gap-tolerance-seconds: 2      # cảm xúc khác xen vào quá 2 giây thì cắt đoạn BORED
+      run-video-percent: 10 # giới hạn = 10% thời lượng video, kẹp trong [60, 300] giây
+      gap-tolerance-seconds: 2 # cảm xúc khác xen vào quá 2 giây thì cắt đoạn BORED
   wallet:
     legacy-qr-enabled: true
     withdraw-bonus-allowed: true
