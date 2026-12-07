@@ -331,4 +331,65 @@ class SegmentAlertServiceTest {
         assertEquals(1, result.size());
         assertEquals("alert-open", result.get(0).getId());
     }
+
+    @Test
+    @DisplayName("Test 7: Mặc định reactionLagSeconds = 0 -> startSec khớp đúng đầu bucket 10s (rawStartSec)")
+    void testDefaultReactionLagZeroAlignsWithBucketStart() {
+        EmotionAlertProperties defaultProps = new EmotionAlertProperties();
+        assertEquals(0, defaultProps.getReactionLagSeconds());
+
+        defaultProps.setStdDevMultiplier(0.8);
+        SegmentAlertService defaultService = new SegmentAlertService(
+                contentItemRepository,
+                sessionBucketStatsRepository,
+                lessonAlertRepository,
+                adaptiveSuggestionRepository,
+                notificationService,
+                defaultProps,
+                eventPublisher,
+                new StudentEpisodeAnalyzer(defaultProps),
+                txManager
+        );
+
+        User teacher = User.builder().id("teacher-1").fullName("Thầy Nam").build();
+        Course course = Course.builder().id("course-1").teacher(teacher).build();
+        ContentItem item = ContentItem.builder()
+                .id("item-lag0")
+                .title("Chiến lược nghe tranh Part 1")
+                .course(course)
+                .build();
+
+        List<StudentBucketRow> rows = new ArrayList<>();
+        for (int b = 6; b <= 11; b++) {
+            for (int s = 1; s <= 12; s++) {
+                rows.add(createRow("student_" + s, b, 6, 0, 1, 0));
+            }
+        }
+        for (int b = 12; b <= 14; b++) {
+            for (int s = 1; s <= 10; s++) {
+                rows.add(createRow("student_" + s, b, 6, 0, 5, 0));
+            }
+            for (int s = 11; s <= 12; s++) {
+                rows.add(createRow("student_" + s, b, 6, 0, 1, 0));
+            }
+        }
+
+        when(sessionBucketStatsRepository.findStudentBuckets(item.getId())).thenReturn(rows);
+        when(lessonAlertRepository.findOverlappingActiveAlerts(eq(item.getId()), anyInt(), anyInt()))
+                .thenReturn(Collections.emptyList());
+        when(lessonAlertRepository.findOverlappingAlerts(eq(item.getId()), anyInt(), anyInt()))
+                .thenReturn(Collections.emptyList());
+        when(lessonAlertRepository.save(any(LessonAlert.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        int created = defaultService.processItemAlerts(item);
+
+        assertEquals(1, created);
+        ArgumentCaptor<LessonAlert> captor = ArgumentCaptor.forClass(LessonAlert.class);
+        verify(lessonAlertRepository).save(captor.capture());
+        LessonAlert saved = captor.getValue();
+
+        assertEquals(120, saved.getRawStartSec());
+        assertEquals(120, saved.getStartSec());
+        assertEquals(150, saved.getEndSec());
+    }
 }

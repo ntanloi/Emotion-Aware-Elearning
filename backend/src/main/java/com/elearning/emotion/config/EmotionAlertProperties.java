@@ -26,8 +26,8 @@ public class EmotionAlertProperties {
     /** Khoảng cách hồi phục tối đa (số bucket) giữa các bucket NEG trong 1 cụm (3 bucket = 30s) */
     private int maxRecoveryGapBuckets = 3;
 
-    /** Bù trừ độ trễ phản ứng cảm xúc của học sinh (giây) khi xác định thời điểm bắt đầu */
-    private int reactionLagSeconds = 5;
+    /** Bù trừ độ trễ phản ứng cảm xúc của học sinh (giây) khi xác định thời điểm bắt đầu (0 = hiển thị đúng đầu bucket 10s) */
+    private int reactionLagSeconds = 0;
 
     /** Hệ số nhân độ lệch chuẩn so với baseline cả video */
     private double stdDevMultiplier = 1.5;
