@@ -17,7 +17,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .engine import engine, MODEL_VERSION, CLASSIFIER_CFG, CALIB_SECONDS, FRAME_SPACING_SEC
-from .vocab_checker import check_word_details, get_word_lemmas
 
 import time
 
@@ -246,6 +245,7 @@ def check_vocab(req: VocabCheckRequest):
     """
     Kiểm tra từ vựng tiếng Anh: tồn tại trong WordNet, khớp loại từ, khớp phiên âm CMUdict, tần suất wordfreq.
     """
+    from .vocab_checker import check_word_details   # nạp WordNet/CMUdict lười: chỉ tốn RAM khi có gọi vocab
     results = [
         VocabCheckResultItem(**check_word_details(item.word, item.part_of_speech, item.ipa))
         for item in req.words
@@ -259,5 +259,6 @@ def get_lemmas(req: LemmaRequest):
     """
     Tách các từ trong câu văn hoặc danh sách từ về dạng gốc (lemmas).
     """
+    from .vocab_checker import get_word_lemmas
     lemmas = get_word_lemmas(text=req.text, words=req.words)
     return LemmaResponse(lemmas=lemmas)
