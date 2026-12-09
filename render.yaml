@@ -1,7 +1,26 @@
-# Render Blueprint: tao BACKEND (goi free). Dat file nay o GOC repo, cung cap voi backend/, frontend/, ai-service/.
+# Render Blueprint: tao BACKEND + NLP SERVICE (goi free). Dat file nay o GOC repo, cung cap voi backend/, frontend/, ai-service/.
 # Sau khi tao: vao Dashboard dien cac bien "sync: false" (Render se hoi khi Apply Blueprint).
-# ai-service KHONG nam o day: do thuc te no dung ~470-510MB RAM nen khong vua goi free 512MB.
+# Luu y: MediaPipe CV da chuyen len trinh duyet (client WASM). Render chi can chay dich vu NLP nhe (~100-140MB RAM).
 services:
+  - type: web
+    name: toeic-nlp
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./ai-service/Dockerfile.nlp
+    dockerContext: ./ai-service
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: AI_ALLOW_NO_SECRET
+        value: "false"
+      - key: AI_SERVICE_SECRET
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: "*"
+
   - type: web
     name: toeic-backend
     runtime: docker
@@ -41,10 +60,12 @@ services:
         generateValue: true
       - key: FRONTEND_URL            # URL Vercel, vd https://toeic-xxx.vercel.app (nhieu URL: cach nhau dau phay)
         sync: false
-      - key: AI_SERVICE_URL          # URL https cong khai cua ai-service
+      - key: AI_SERVICE_URL          # URL https cong khai cua toeic-nlp (vd https://toeic-nlp.onrender.com)
         sync: false
       - key: AI_SERVICE_SECRET
         sync: false
+      - key: MODERATION_AI_TIMEOUT_MS
+        value: "45000"
       # --- Media / mail / chatbot ---
       - key: STORAGE_PROVIDER
         value: cloudinary

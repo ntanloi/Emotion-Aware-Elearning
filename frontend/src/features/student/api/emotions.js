@@ -14,6 +14,31 @@ export const sendFrameBatch = (sessionId, base64Images, videoTimeSec = null, ext
   }).then(r => r.data)
 
 /**
+ * Chuyển kết quả từ MediaPipe WASM trên trình duyệt sang schema ClientPredictionItem của backend.
+ */
+export const toClientPredictionItem = (pred, videoTimeSec = null) => ({
+  emotionLabel: pred?.emotion_label || 'neutral',
+  learningState: pred?.learning_state || 'ENGAGED',
+  confidenceScore: Number(pred?.confidence ?? 0),
+  rawScores: pred?.raw_emotion_scores || {},
+  modelVersion: pred?.model_version || 'mediapipe-rules-ml-v1.0-wasm',
+  videoTimeSec: videoTimeSec != null ? Number(videoTimeSec) : null,
+  cues: Array.isArray(pred?.cues) ? pred.cues : [],
+})
+
+/**
+ * Chế độ "client" (MediaPipe WASM chạy trực tiếp trên trình duyệt):
+ * gửi lô kết quả đã phân loại lên backend mà không gửi ảnh thô.
+ */
+export const sendClientEmotionBatch = (sessionId, predictions, videoTimeSec = null, extra = {}) =>
+  apiClient.post(`/sessions/${sessionId}/emotions/client-batch`, {
+    predictions,
+    videoTimeSec: videoTimeSec != null ? Number(videoTimeSec) : null,
+    playbackRate: extra?.playbackRate ?? 1,
+    videoDurationSec: extra?.videoDurationSec != null ? Math.round(extra.videoDurationSec) : null,
+  }).then(r => r.data)
+
+/**
  * Thử lại bằng một lượt xem mới khi lượt hiện tại bị INVALID
  */
 export const restartAttempt = (sessionId) =>

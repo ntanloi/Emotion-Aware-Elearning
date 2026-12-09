@@ -9,3 +9,6 @@ __pycache__/
 design-system/
 DeTaiMau/
 TestPlan/
+dataset_clean/
+svg/
+scripts/

@@ -1,23 +1,42 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { sendFrameBatch } from '@student/api/emotions.js'
-import { Camera, ShieldCheck, Eye, AlertCircle, Sparkles, GripHorizontal, CheckCircle2, HelpCircle, UserX, Minus } from 'lucide-react'
+import { sendClientEmotionBatch, sendFrameBatch, toClientPredictionItem } from '@student/api/emotions.js'
+import { Camera, ShieldCheck, Eye, AlertCircle, Sparkles, GripHorizontal, CheckCircle2, HelpCircle, UserX, Minus, RotateCcw } from 'lucide-react'
 
-// Chụp dày (5 ảnh/giây) nhưng chỉ gửi 1 lô/giây: AI cần nhiều khung/giây thì mới phân biệt được
-// chớp mắt, cau mày... với hành vi thật (giống bản emotion_demo chạy webcam trực tiếp).
+// Chụp/phân tích 5 khung/giây và gửi 1 lô/giây lên backend: đủ mật độ để phân biệt chớp mắt/cau mày.
 const FRAME_INTERVAL_MS = 200
 const SEND_INTERVAL_MS = 1_000
-const MAX_BATCH = 6          // BR-04: backend nhận tối đa 6 ảnh/lô
+const MAX_BATCH = 6          // BR-04: backend nhận tối đa 6 mẫu/lô
 const BATCH_SIZE = 1
+
+// Chế độ mặc định 'client' chạy MediaPipe WebAssembly trên trình duyệt; đặt VITE_AI_MODE=server để dùng lại API ảnh thô.
+const AI_MODE = String(import.meta.env.VITE_AI_MODE || 'client').toLowerCase()
+const USE_CLIENT_AI = AI_MODE !== 'server'
 
 // Bảng thanh cảm xúc (giống emotion_demo) để test. Tắt bằng VITE_EMOTION_DEBUG=false trong .env của frontend.
 const DEBUG_DEFAULT = import.meta.env.VITE_EMOTION_DEBUG !== 'false'
-// Vạch ngưỡng minh họa (khớp mặc định ai-service; nếu bạn đổi AI_*_THRESHOLD thì sửa số ở đây)
+// Vạch ngưỡng minh họa khớp ngưỡng mặc định classifier.CONFIG
 const DEBUG_BARS = [
   { key: 'focused', label: 'Tập trung', color: '#2e9d5b', mark: 0.65 },
-  { key: 'interested', label: 'Hứng thú', color: '#3b82f6', mark: 0.60 },
-  { key: 'confused', label: 'Bối rối', color: '#e0a100', mark: 0.25 },
+  { key: 'interested', label: 'Hứng thú', color: '#3b82f6', mark: 0.50 },
+  { key: 'confused', label: 'Bối rối', color: '#e0a100', mark: 0.20 },
   { key: 'bored', label: 'Chán', color: '#d64545', mark: 0.38 },
 ]
+
+function toDebugSnapshot(pred) {
+  const rs = pred?.raw_emotion_scores || {}
+  return {
+    focused: Number(rs.neutral ?? 0),
+    interested: Number(rs.happy ?? 0),
+    confused: Number(rs.fearful ?? 0),
+    bored: Number(rs.sad ?? 0),
+    state: pred?.learning_state || 'ENGAGED',
+    confidence: Number(pred?.confidence ?? 0),
+    cues: Array.isArray(pred?.cues) ? pred.cues : [],
+    modelVersion: pred?.model_version || '',
+    calibrating: Boolean(pred?.calibrating),
+    calibProgress: Number(pred?.calibProgress ?? 1),
+  }
+}
 
 export default function EmotionCameraCapture({
   sessionId,
@@ -35,8 +54,13 @@ export default function EmotionCameraCapture({
   const canvasRef = useRef(null)
   const bufferRef = useRef([])
   const streamRef = useRef(null)
+  const engineRef = useRef(null)
+  const emotionSessionRef = useRef(null)
+  const sessionKeyRef = useRef(null)
+  const isProcessingFrameRef = useRef(false)
 
   const [streamActive, setStreamActive] = useState(false)
+  const [aiStatus, setAiStatus] = useState(USE_CLIENT_AI ? 'idle' : 'ready') // idle | loading | ready | error
   const [lastPrediction, setLastPrediction] = useState(null)
   const [capturingCount, setCapturingCount] = useState(0)
   const [debugInfo, setDebugInfo] = useState(null)
@@ -239,49 +263,123 @@ export default function EmotionCameraCapture({
     return canvas.toDataURL('image/jpeg', 0.6)
   }, [])
 
-  // Vòng lặp: chụp mỗi 200ms vào bộ đệm, mỗi 1s gửi cả lô lên backend
+  const handleBatchResponse = useCallback((res) => {
+    onBatchResultRef.current?.(res)
+    const logs = Array.isArray(res) ? res : res?.logs
+    if (res?.debug) {
+      setDebugInfo((prev) => ({
+        ...res.debug,
+        calibrating: prev?.calibrating ?? false,
+        calibProgress: prev?.calibProgress ?? 1,
+      }))
+    }
+    if (logs && logs.length > 0) {
+      const latest = logs[logs.length - 1]
+      setLastPrediction(latest)
+      onPredictionUpdateRef.current?.(latest)
+    }
+    if (res?.suggestion && onSuggestionTriggerRef.current) {
+      console.log('[AI Emotion] Nhận gợi ý thích ứng:', res.suggestion)
+      onSuggestionTriggerRef.current(res.suggestion)
+    }
+  }, [])
+
+  const handleRecalibrate = useCallback(() => {
+    emotionSessionRef.current?.recalibrate?.()
+    bufferRef.current = []
+    setDebugInfo((prev) => (prev ? { ...prev, calibrating: true, calibProgress: 0 } : prev))
+  }, [])
+
+  // Vòng lặp: suy luận client (MediaPipe WASM) hoặc chụp ảnh thô (server) mỗi 200ms, gửi lô lên backend mỗi 1s
   useEffect(() => {
     if (!permissionGranted || !streamActive || !active || !sessionId) {
       bufferRef.current = []
       setCapturingCount(0)
       isSendingRef.current = false
+      isProcessingFrameRef.current = false
       return
     }
 
-    console.log('[AI Emotion] Bắt đầu chụp 5 ảnh/giây, gửi lô mỗi 1s cho session:', sessionId)
+    let cancelled = false
+
+    const ensureClientEngine = async () => {
+      if (!USE_CLIENT_AI) return true
+      try {
+        if (!engineRef.current || !engineRef.current.isMediaPipeReady()) {
+          setAiStatus('loading')
+          const mod = await import('../emotion/mediapipeEngine.js')
+          await mod.initMediaPipeDetectors()
+          if (cancelled) return false
+          engineRef.current = mod
+        }
+        if (sessionKeyRef.current !== sessionId || !emotionSessionRef.current) {
+          emotionSessionRef.current = engineRef.current.createEmotionSession()
+          sessionKeyRef.current = sessionId
+        }
+        setAiStatus('ready')
+        return true
+      } catch (err) {
+        console.error('[AI Emotion] Không nạp được MediaPipe WASM trên trình duyệt:', err)
+        if (!cancelled) setAiStatus('error')
+        return false
+      }
+    }
+
+    if (USE_CLIENT_AI) {
+      console.log('[AI Emotion] Khởi động MediaPipe WASM client-side (5 khung/giây) cho session:', sessionId)
+      ensureClientEngine()
+    } else {
+      console.log('[AI Emotion] Bắt đầu chụp 5 ảnh/giây gửi server cho session:', sessionId)
+    }
 
     const captureTimer = setInterval(() => {
-      if (!active) return
+      if (!active || cancelled) return
+
+      if (USE_CLIENT_AI) {
+        const eng = engineRef.current
+        const sess = emotionSessionRef.current
+        const video = videoRef.current
+        if (!eng || !sess || !video || !eng.isMediaPipeReady() || isProcessingFrameRef.current) return
+
+        isProcessingFrameRef.current = true
+        try {
+          const pred = eng.analyzeVideoFrame(video, sess)
+          if (pred) {
+            const vTime = getVideoTimeSecRef.current ? getVideoTimeSecRef.current() : null
+            setDebugInfo(toDebugSnapshot(pred))
+            bufferRef.current.push(toClientPredictionItem(pred, vTime))
+            if (bufferRef.current.length > MAX_BATCH) bufferRef.current.shift()
+          }
+        } catch (err) {
+          console.warn('[AI Emotion] Lỗi phân tích khung hình WASM:', err)
+        } finally {
+          isProcessingFrameRef.current = false
+        }
+        return
+      }
+
       const frame = captureFrame()
       if (!frame) return
       bufferRef.current.push(frame)
-      if (bufferRef.current.length > MAX_BATCH) bufferRef.current.shift()   // bỏ ảnh cũ nhất nếu gửi chậm
+      if (bufferRef.current.length > MAX_BATCH) bufferRef.current.shift()
     }, FRAME_INTERVAL_MS)
 
     const sendTimer = setInterval(async () => {
-      if (!active || isSendingRef.current || bufferRef.current.length === 0) return
+      if (!active || cancelled || isSendingRef.current || bufferRef.current.length === 0) return
 
-      const frames = bufferRef.current.splice(0, MAX_BATCH)
+      const batch = bufferRef.current.splice(0, MAX_BATCH)
       const videoTime = getVideoTimeSecRef.current ? getVideoTimeSecRef.current() : null
       const extra = getExtraRef.current ? getExtraRef.current() : {}
 
       isSendingRef.current = true
       try {
-        const res = await sendFrameBatch(sessionId, frames, videoTime, extra)
-        onBatchResultRef.current?.(res)
-        const logs = Array.isArray(res) ? res : res?.logs
-        if (res?.debug) setDebugInfo(res.debug)
-        if (logs && logs.length > 0) {
-          const latest = logs[logs.length - 1]
-          setLastPrediction(latest)
-          onPredictionUpdateRef.current?.(latest)
-        }
-        if (res?.suggestion && onSuggestionTriggerRef.current) {
-          console.log('[AI Emotion] Nhận gợi ý thích ứng:', res.suggestion)
-          onSuggestionTriggerRef.current(res.suggestion)
-        }
+        const res = USE_CLIENT_AI
+          ? await sendClientEmotionBatch(sessionId, batch, videoTime, extra)
+          : await sendFrameBatch(sessionId, batch, videoTime, extra)
+        handleBatchResponse(res)
       } catch (err) {
-        console.error('[AI Emotion] Lỗi gửi khung hình lên backend:', err?.response?.data || err?.message || err)
+        const label = USE_CLIENT_AI ? 'kết quả AI client' : 'khung hình'
+        console.error(`[AI Emotion] Lỗi gửi ${label} lên backend:`, err?.response?.data || err?.message || err)
         if (err?.response?.status >= 400 && err?.response?.status < 500) {
           onSessionConflictRef.current?.(err?.response?.data?.message || 'Phiên học không hợp lệ hoặc đã mở ở tab khác')
         }
@@ -291,14 +389,16 @@ export default function EmotionCameraCapture({
     }, SEND_INTERVAL_MS)
 
     return () => {
-      console.log('[AI Emotion] Tạm dừng vòng lặp chụp ảnh')
+      cancelled = true
+      console.log('[AI Emotion] Tạm dừng vòng lặp AI')
       clearInterval(captureTimer)
       clearInterval(sendTimer)
       bufferRef.current = []
       setCapturingCount(0)
       isSendingRef.current = false
+      isProcessingFrameRef.current = false
     }
-  }, [permissionGranted, streamActive, active, sessionId, captureFrame])
+  }, [permissionGranted, streamActive, active, sessionId, captureFrame, handleBatchResponse])
 
   // Nhãn trạng thái hiển thị
   const renderLearningStateBadge = () => {
@@ -310,11 +410,19 @@ export default function EmotionCameraCapture({
         </div>
       )
     }
+    if (USE_CLIENT_AI && aiStatus === 'error') {
+      return (
+        <div className="learning-state-pill" style={{ borderColor: '#dc2626' }}>
+          <span className="state-pulse-dot" style={{ background: '#dc2626' }} />
+          <span>Không tải được AI WASM</span>
+        </div>
+      )
+    }
     if (!lastPrediction) {
       return (
         <div className="learning-state-pill" style={{ borderColor: '#64748b' }}>
           <span className="state-pulse-dot" style={{ background: '#64748b' }} />
-          <span>Đang kết nối AI...</span>
+          <span>{USE_CLIENT_AI && aiStatus === 'loading' ? 'Đang tải mô hình AI...' : 'Đang kết nối AI...'}</span>
         </div>
       )
     }
@@ -359,15 +467,53 @@ export default function EmotionCameraCapture({
           <div style={{ width: 230, padding: '8px 10px', background: 'rgba(15,23,42,0.82)', borderRadius: 8,
             border: '1px solid rgba(255,255,255,0.15)', color: '#f1f5f9', fontSize: 11.5 }}>
             {!debugInfo ? (
-              <div style={{ opacity: 0.8 }}>{active ? 'Đang hiệu chỉnh / chờ AI... (ngồi nhìn màn hình tự nhiên ~5 giây đầu)' : 'Video tạm dừng'}</div>
+              <div style={{ opacity: 0.8 }}>
+                {!active
+                  ? 'Video tạm dừng'
+                  : USE_CLIENT_AI && aiStatus === 'loading'
+                    ? 'Đang tải mô hình MediaPipe WASM lần đầu (~11MB)...'
+                    : USE_CLIENT_AI && aiStatus === 'error'
+                      ? 'Không tải được MediaPipe WASM. Kiểm tra mạng/CDN và tải lại trang.'
+                      : 'Đang hiệu chỉnh / chờ AI... (ngồi nhìn màn hình tự nhiên ~5 giây đầu)'}
+              </div>
             ) : (
               <>
-                <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6, color: stateColor[debugInfo.state] || '#fff' }}>
-                  {debugInfo.state}
-                  <span style={{ fontWeight: 400, opacity: 0.75, marginLeft: 6 }}>
-                    tin cậy {Math.round((debugInfo.confidence ?? 0) * 100)}%
-                  </span>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <div style={{ fontWeight: 700, fontSize: 13, color: stateColor[debugInfo.state] || '#fff' }}>
+                    {debugInfo.state}
+                    <span style={{ fontWeight: 400, opacity: 0.75, marginLeft: 6 }}>
+                      tin cậy {Math.round((debugInfo.confidence ?? 0) * 100)}%
+                    </span>
+                  </div>
+                  {USE_CLIENT_AI && (
+                    <button
+                      type="button"
+                      onClick={handleRecalibrate}
+                      title="Hiệu chỉnh lại nền khuôn mặt (5s)"
+                      style={{
+                        pointerEvents: 'auto',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 3,
+                        background: 'rgba(255,255,255,0.1)',
+                        color: '#e2e8f0',
+                        border: '1px solid rgba(255,255,255,0.2)',
+                        borderRadius: 4,
+                        fontSize: 10,
+                        padding: '2px 5px',
+                      }}
+                    >
+                      <RotateCcw size={10} />
+                      <span>Hiệu chỉnh</span>
+                    </button>
+                  )}
                 </div>
+                {USE_CLIENT_AI && debugInfo.calibrating && (
+                  <div style={{ marginBottom: 6, fontSize: 10.5, color: '#93c5fd' }}>
+                    Đang hiệu chỉnh nền: {Math.round((debugInfo.calibProgress ?? 0) * 100)}% (nhìn tự nhiên ~5s)
+                  </div>
+                )}
                 {DEBUG_BARS.map(({ key, label, color, mark }) => {
                   const v = Math.max(0, Math.min(1, Number(debugInfo[key]) || 0))
                   return (
