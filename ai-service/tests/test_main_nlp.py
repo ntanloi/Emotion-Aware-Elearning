@@ -64,6 +64,45 @@ def test_internal_secret_enforcement():
         main_nlp.AI_SERVICE_SECRET = orig_secret
 
 
+def test_backend_wakeup_throttle():
+    orig_url = main_nlp.BACKEND_WAKEUP_URL
+    orig_last = main_nlp._last_backend_wakeup
+    orig_urlopen = main_nlp.urllib.request.urlopen
+    calls = []
+
+    class _DummyResp:
+        def read(self, *_args):
+            return b"ok"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    try:
+        main_nlp.BACKEND_WAKEUP_URL = "http://localhost:8080/actuator/health"
+        main_nlp._last_backend_wakeup = 0.0
+        main_nlp.urllib.request.urlopen = lambda req, timeout=15: calls.append(req.full_url) or _DummyResp()
+
+        main_nlp._wakeup_backend_once()
+        # Doi thread nen hoan tat toi da 1s
+        import time
+        deadline = time.monotonic() + 1.0
+        while not calls and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert len(calls) == 1
+
+        # Goi lai ngay trong cua so cooldown -> bi chan
+        main_nlp._wakeup_backend_once()
+        time.sleep(0.05)
+        assert len(calls) == 1
+    finally:
+        main_nlp.BACKEND_WAKEUP_URL = orig_url
+        main_nlp._last_backend_wakeup = orig_last
+        main_nlp.urllib.request.urlopen = orig_urlopen
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -1,6 +1,7 @@
 package com.elearning.emotion.controller;
 
 import com.elearning.emotion.dto.*;
+import com.elearning.emotion.moderation.client.AiServiceVocabClient;
 import com.elearning.emotion.security.RateLimiterService;
 import com.elearning.emotion.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,17 +20,20 @@ public class AuthController {
 
     private final AuthService authService;
     private final RateLimiterService rateLimiterService;
+    private final AiServiceVocabClient aiServiceVocabClient;
 
     @PostMapping("/register/send-otp")
     public ResponseEntity<Map<String, Object>> sendRegisterOtp(
             @Valid @RequestBody SendOtpRequest req,
             HttpServletRequest request) {
+        aiServiceVocabClient.warmupAsync();
         String clientIp = getClientIp(request);
         return ResponseEntity.ok(authService.sendRegisterOtp(req.email(), req.fullName(), clientIp));
     }
 
     @PostMapping("/register")
     public AuthResponse register(@Valid @RequestBody RegisterRequest req, HttpServletRequest request) {
+        aiServiceVocabClient.warmupAsync();
         String clientIp = getClientIp(request);
         rateLimiterService.checkRegisterRateLimit(clientIp);
         return authService.register(req);
@@ -37,6 +41,7 @@ public class AuthController {
 
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest request) {
+        aiServiceVocabClient.warmupAsync();
         String clientIp = getClientIp(request);
         rateLimiterService.checkLoginRateLimit(clientIp, req.email());
         return authService.login(req);

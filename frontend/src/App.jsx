@@ -44,6 +44,7 @@ import AdminLessonAlertsPage from "@admin/pages/AdminLessonAlertsPage.jsx";
 import AdminTestModerationPage from "@admin/pages/AdminTestModerationPage.jsx";
 import NotFoundPage from "@shared/components/NotFoundPage.jsx";
 import { useAuthStore } from "@auth/store/authStore.js";
+import { useServiceKeepAlive } from "@shared/hooks/useServiceKeepAlive.js";
 
 function RootRedirect() {
   const user = useAuthStore((s) => s.user);
@@ -62,6 +63,7 @@ function AdminHome() {
 }
 
 export default function App() {
+  useServiceKeepAlive();
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />

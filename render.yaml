@@ -20,6 +20,9 @@ services:
         sync: false
       - key: ALLOWED_ORIGINS
         value: "*"
+      # Tuy chon: dien URL /actuator/health cua toeic-backend neu muon khi toeic-nlp tinh day tu danh thuc backend
+      - key: BACKEND_WAKEUP_URL
+        value: ""
 
   - type: web
     name: toeic-backend

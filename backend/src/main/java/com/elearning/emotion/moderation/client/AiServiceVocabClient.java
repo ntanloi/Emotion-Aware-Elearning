@@ -20,4 +20,10 @@ public interface AiServiceVocabClient {
      * Kiểm tra xem dịch vụ AI có đang hoạt động hay không
      */
     boolean isAvailable();
+
+    /**
+     * Đánh thức ngầm dịch vụ NLP (/health) bất đồng bộ có giới hạn tần suất (throttle).
+     */
+    default void warmupAsync() {
+    }
 }
