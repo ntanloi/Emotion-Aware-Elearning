@@ -26,7 +26,7 @@ public class Ai05_VocabMeaningAccuracyRule implements ModerationRule {
     private final ModerationLlmClient llmClient;
     private final ObjectMapper objectMapper;
 
-    private static final String PROMPT_VERSION = "v1.0";
+    private static final String PROMPT_VERSION = "v1.1";
     private String promptTemplate = "";
 
     @Override
@@ -60,10 +60,11 @@ public class Ai05_VocabMeaningAccuracyRule implements ModerationRule {
             if (vw.getWord() == null || vw.getMeaning() == null || vw.getMeaning().isBlank()) continue;
 
             checked++;
+            String cleanMeaning = extractPrimaryMeaning(vw.getMeaning());
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("word", vw.getWord());
             data.put("part_of_speech", vw.getPartOfSpeech() != null ? vw.getPartOfSpeech() : "");
-            data.put("meaning_vi", vw.getMeaning());
+            data.put("meaning_vi", cleanMeaning);
 
             String json = toJson(data);
             String contentHash = ctx.getCourse().getId() + ":vocab:" + vw.getId();
@@ -116,6 +117,19 @@ public class Ai05_VocabMeaningAccuracyRule implements ModerationRule {
             log.error("Không thể tải prompt ai05_vocab_meaning.txt: {}", e.getMessage());
             promptTemplate = "Nhiệm vụ: AI-05. Dữ liệu: <data>{data}</data>";
         }
+    }
+
+    static String extractPrimaryMeaning(String rawMeaning) {
+        if (rawMeaning == null) return "";
+        String trimmed = rawMeaning.trim();
+        int eqIdx = trimmed.indexOf('=');
+        if (eqIdx > 0) {
+            String beforeEq = trimmed.substring(0, eqIdx).trim();
+            if (!beforeEq.isEmpty()) {
+                return beforeEq;
+            }
+        }
+        return trimmed;
     }
 
     private String toJson(Object obj) {

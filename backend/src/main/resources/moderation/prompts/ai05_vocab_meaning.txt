@@ -1,5 +1,9 @@
-Nhiệm vụ: AI-05 (Kiểm tra độ chính xác của nghĩa tiếng Việt so với từ vựng tiếng Anh).
-Hãy kiểm tra xem nghĩa tiếng Việt (meaning_vi) có dịch đúng, đầy đủ và chuẩn xác theo từ vựng tiếng Anh (word) và loại từ (part_of_speech) hay không.
+Nhiệm vụ: AI-05 (Kiểm tra độ khớp nghĩa giữa từ vựng tiếng Anh và nghĩa tiếng Việt).
+Chỉ đối chiếu từ tiếng Anh (word) và loại từ (part_of_speech) với phần nghĩa tiếng Việt (meaning_vi).
+Quy tắc đánh giá:
+1. Chỉ cần meaning_vi gần đúng hoặc khớp một trong các nét nghĩa phổ biến của từ tiếng Anh là đặt "meaning_ok": true (không bắt bẻ quá khắt khe về văn phong hay thiếu nghĩa phụ).
+2. Nếu phần giải thích có kèm tiếng Anh phía sau (ví dụ theo sau dấu "="), vẫn chấp nhận là hợp lệ miễn nghĩa tiếng Việt / nghĩa tổng thể gần khớp với từ.
+3. KHÔNG kiểm tra câu ví dụ. Chỉ đặt "meaning_ok": false khi nghĩa tiếng Việt sai hoàn toàn hoặc không liên quan tới word (ví dụ "airport" dịch là "tủ lạnh").
 Lược đồ JSON yêu cầu:
 {
   "meaning_ok": true | false,
