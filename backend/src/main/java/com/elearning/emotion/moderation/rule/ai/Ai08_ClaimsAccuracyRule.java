@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 @Component
+@ConditionalOnProperty(name = "app.moderation.llm.rules.ai08.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Slf4j
 public class Ai08_ClaimsAccuracyRule implements ModerationRule {

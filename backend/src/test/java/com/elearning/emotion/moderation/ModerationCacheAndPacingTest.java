@@ -1,16 +1,35 @@
 package com.elearning.emotion.moderation;
 
+import com.elearning.emotion.entity.AnswerOption;
 import com.elearning.emotion.entity.ContentAnalysisCache;
+import com.elearning.emotion.entity.Course;
+import com.elearning.emotion.entity.Question;
+import com.elearning.emotion.entity.VocabWord;
+import com.elearning.emotion.moderation.client.FakeLlmClient;
 import com.elearning.emotion.moderation.client.HttpAiServiceVocabClient;
 import com.elearning.emotion.moderation.client.HttpModerationLlmClient;
+import com.elearning.emotion.moderation.client.LlmAnalysisResponse;
 import com.elearning.emotion.moderation.client.LlmCacheService;
+import com.elearning.emotion.moderation.client.ModerationLlmClient;
 import com.elearning.emotion.moderation.client.VocabCheckItemDto;
 import com.elearning.emotion.moderation.client.VocabCheckResultDto;
+import com.elearning.emotion.moderation.engine.RuleRegistry;
+import com.elearning.emotion.moderation.model.ModerationContext;
+import com.elearning.emotion.moderation.rule.ai.Ai01_KeyPlausibilityRule;
+import com.elearning.emotion.moderation.rule.ai.Ai02_AmbiguityRule;
+import com.elearning.emotion.moderation.rule.ai.Ai03_ExplanationQualityRule;
+import com.elearning.emotion.moderation.rule.ai.Ai04_GrammarTopicMatchRule;
+import com.elearning.emotion.moderation.rule.ai.Ai05_VocabMeaningAccuracyRule;
+import com.elearning.emotion.moderation.rule.ai.Ai06_ContextSafetyRule;
+import com.elearning.emotion.moderation.rule.ai.Ai07_ToeicStyleFitRule;
+import com.elearning.emotion.moderation.rule.ai.Ai08_ClaimsAccuracyRule;
 import com.elearning.emotion.repository.ContentAnalysisCacheRepository;
+import com.elearning.emotion.service.LexiconService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -19,7 +38,9 @@ import org.springframework.web.client.RestTemplate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -119,5 +140,100 @@ class ModerationCacheAndPacingTest {
         } finally {
             client.shutdown();
         }
+    }
+
+    @Test
+    @DisplayName("RuleRegistry: Mặc định chỉ kích hoạt 3 luật AI (AI-03, AI-05, AI-06), tắt AI-01/02/04/07/08")
+    void testOnlySelectedAiRulesEnabledByDefault() {
+        new ApplicationContextRunner()
+                .withBean(ModerationLlmClient.class, FakeLlmClient::new)
+                .withBean(ObjectMapper.class, ObjectMapper::new)
+                .withBean(LexiconService.class, () -> mock(LexiconService.class))
+                .withUserConfiguration(
+                        RuleRegistry.class,
+                        Ai01_KeyPlausibilityRule.class,
+                        Ai02_AmbiguityRule.class,
+                        Ai03_ExplanationQualityRule.class,
+                        Ai04_GrammarTopicMatchRule.class,
+                        Ai05_VocabMeaningAccuracyRule.class,
+                        Ai06_ContextSafetyRule.class,
+                        Ai07_ToeicStyleFitRule.class,
+                        Ai08_ClaimsAccuracyRule.class
+                )
+                .run(context -> {
+                    RuleRegistry registry = context.getBean(RuleRegistry.class);
+                    Set<String> activeIds = registry.getAllRules().stream()
+                            .map(r -> r.id())
+                            .collect(Collectors.toSet());
+                    assertEquals(Set.of("AI-03", "AI-05", "AI-06"), activeIds);
+                });
+    }
+
+    @Test
+    @DisplayName("AI-05: Tách phần nghĩa tiếng Việt trước dấu '=' và bỏ qua ví dụ")
+    void testAi05ExtractsVietnameseBeforeEqualsAndAcceptsBilingualGloss() {
+        ModerationLlmClient llmClient = mock(ModerationLlmClient.class);
+        when(llmClient.isEnabled()).thenReturn(true);
+        ArgumentCaptor<String> dataCaptor = ArgumentCaptor.forClass(String.class);
+        when(llmClient.callLlm(eq("AI-05"), anyString(), anyString(), dataCaptor.capture(), anyString()))
+                .thenReturn(LlmAnalysisResponse.builder()
+                        .success(true)
+                        .rawJson("{\"meaning_ok\":true,\"confidence\":0.96,\"better\":\"\"}")
+                        .model("gemini-3.5-flash-lite")
+                        .promptVersion("v1.1")
+                        .build());
+
+        VocabWord vw = VocabWord.builder()
+                .id("vw-spray")
+                .word("spray")
+                .partOfSpeech("v")
+                .meaningVi("xịt, phun =to send tiny drops of liquid into the air")
+                .build();
+
+        ModerationContext ctx = ModerationContext.builder()
+                .course(Course.builder().id("c-spray").title("Test").build())
+                .vocabWords(List.of(vw))
+                .build();
+
+        Ai05_VocabMeaningAccuracyRule rule = new Ai05_VocabMeaningAccuracyRule(llmClient, new ObjectMapper());
+        var issues = rule.evaluate(ctx);
+
+        assertTrue(issues.isEmpty());
+        String sentJson = dataCaptor.getValue();
+        assertTrue(sentJson.contains("\"meaning_vi\":\"xịt, phun\""), sentJson);
+        assertFalse(sentJson.contains("to send tiny drops"), sentJson);
+    }
+
+    @Test
+    @DisplayName("AI-03: Bắt lỗi giải thích mâu thuẫn với đáp án đã chọn")
+    void testAi03ExplanationContradictionWorksCleanly() {
+        ModerationLlmClient llmClient = mock(ModerationLlmClient.class);
+        when(llmClient.isEnabled()).thenReturn(true);
+        when(llmClient.callLlm(eq("AI-03"), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(LlmAnalysisResponse.builder()
+                        .success(true)
+                        .rawJson("{\"explanation_ok\":false,\"issue\":\"Giải thích chọn B nhưng đáp án đúng lại đặt là D.\"}")
+                        .model("gemini-3.5-flash-lite")
+                        .promptVersion("v1.0")
+                        .build());
+
+        Question q = Question.builder()
+                .id("q-ai03")
+                .content("She ___ to work.")
+                .explanation("Nhìn vào câu này nên chọn đáp án B vì chủ ngữ là ngôi 3.")
+                .build();
+        AnswerOption optD = AnswerOption.builder().id("o-d").question(q).label("D").content("D").correct(true).build();
+
+        ModerationContext ctx = ModerationContext.builder()
+                .course(Course.builder().id("c-ai03").title("Test").build())
+                .questions(List.of(q))
+                .optionsByQuestion(Map.of("q-ai03", List.of(optD)))
+                .build();
+
+        Ai03_ExplanationQualityRule rule = new Ai03_ExplanationQualityRule(llmClient, new ObjectMapper());
+        var issues = rule.evaluate(ctx);
+        assertEquals(1, issues.size());
+        assertEquals("AI-03", issues.get(0).getRuleId());
+        assertTrue(issues.get(0).getMessage().contains("mâu thuẫn"));
     }
 }
