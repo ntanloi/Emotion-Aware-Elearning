@@ -47,6 +47,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/tests/**").permitAll()
                 .requestMatchers("/uploads/**").permitAll() // tai anh/audio/video da upload
                 .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/system/wakeup").permitAll()
                 .requestMatchers("/error").permitAll()
                 .requestMatchers("/api/orders/webhook", "/api/orders/webhook/**").permitAll()
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC, jakarta.servlet.DispatcherType.ERROR).permitAll()

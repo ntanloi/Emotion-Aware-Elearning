@@ -9,12 +9,19 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
+import jakarta.annotation.PreDestroy;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Component
 @Slf4j
 public class HttpAiServiceVocabClient implements AiServiceVocabClient {
+
+    private static final long WARMUP_COOLDOWN_MS = 4 * 60 * 1000L;
 
     private final String baseUrl;
     private final boolean enabled;
@@ -24,6 +31,13 @@ public class HttpAiServiceVocabClient implements AiServiceVocabClient {
 
     private final Map<String, VocabCheckResultDto> vocabCache = new ConcurrentHashMap<>();
     private final Map<String, List<String>> lemmaCache = new ConcurrentHashMap<>();
+    private final AtomicLong lastWarmupAttemptMs = new AtomicLong(0L);
+    private final AtomicBoolean warmupInFlight = new AtomicBoolean(false);
+    private final ExecutorService warmupExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "nlp-warmup");
+        t.setDaemon(true);
+        return t;
+    });
 
     private volatile boolean lastAvailable = true;
 
@@ -81,6 +95,7 @@ public class HttpAiServiceVocabClient implements AiServiceVocabClient {
 
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 lastAvailable = true;
+                lastWarmupAttemptMs.set(System.currentTimeMillis());
                 JsonNode root = objectMapper.readTree(response.getBody());
                 JsonNode results = root.path("results");
                 if (results.isArray()) {
@@ -130,6 +145,7 @@ public class HttpAiServiceVocabClient implements AiServiceVocabClient {
 
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 lastAvailable = true;
+                lastWarmupAttemptMs.set(System.currentTimeMillis());
                 JsonNode root = objectMapper.readTree(response.getBody());
                 JsonNode lemmasNode = root.path("lemmas");
                 if (lemmasNode.isArray()) {
@@ -155,5 +171,45 @@ public class HttpAiServiceVocabClient implements AiServiceVocabClient {
     @Override
     public boolean isAvailable() {
         return enabled && lastAvailable;
+    }
+
+    @Override
+    public void warmupAsync() {
+        if (!enabled || baseUrl.isBlank()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long prev = lastWarmupAttemptMs.get();
+        if (prev > 0 && now - prev < WARMUP_COOLDOWN_MS) {
+            return;
+        }
+        if (!warmupInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        if (!lastWarmupAttemptMs.compareAndSet(prev, now)) {
+            warmupInFlight.set(false);
+            return;
+        }
+        try {
+            warmupExecutor.submit(() -> {
+                try {
+                    ResponseEntity<String> res = restTemplate.getForEntity(baseUrl + "/health", String.class);
+                    if (res.getStatusCode().is2xxSuccessful()) {
+                        lastAvailable = true;
+                    }
+                } catch (Exception ex) {
+                    log.debug("Warmup NLP tai {} chua san sang: {}", baseUrl, ex.getMessage());
+                } finally {
+                    warmupInFlight.set(false);
+                }
+            });
+        } catch (Exception ex) {
+            warmupInFlight.set(false);
+        }
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        warmupExecutor.shutdownNow();
     }
 }

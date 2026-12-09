@@ -6,6 +6,9 @@ Khong nap MediaPipe, OpenCV hay NumPy de chay nhe (~100-140MB RAM) tren goi mien
 import hmac
 import logging
 import os
+import threading
+import time
+import urllib.request
 from contextlib import asynccontextmanager
 from typing import List, Optional
 
@@ -23,6 +26,36 @@ from .vocab_checker import (
 
 logger = logging.getLogger("ai-service.nlp")
 
+BACKEND_WAKEUP_URL = os.getenv("BACKEND_WAKEUP_URL", "").strip()
+_WAKEUP_COOLDOWN_SEC = 300.0
+_last_backend_wakeup = 0.0
+
+
+def _wakeup_backend_once():
+    """Gui 1 request nhe luc service khoi dong de danh thuc toeic-backend (khong gay vong lap ping-pong)."""
+    global _last_backend_wakeup
+    if not BACKEND_WAKEUP_URL:
+        return
+    now = time.monotonic()
+    if _last_backend_wakeup > 0 and now - _last_backend_wakeup < _WAKEUP_COOLDOWN_SEC:
+        return
+    _last_backend_wakeup = now
+
+    def _ping():
+        try:
+            req = urllib.request.Request(
+                BACKEND_WAKEUP_URL,
+                headers={"User-Agent": "toeic-nlp-wakeup/1.0"},
+                method="GET",
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                resp.read(64)
+            logger.info("Da gui tin hieu danh thuc backend: %s", BACKEND_WAKEUP_URL)
+        except Exception as exc:
+            logger.debug("Ping danh thuc backend chua phan hoi (%s): %s", BACKEND_WAKEUP_URL, exc)
+
+    threading.Thread(target=_ping, name="backend-wakeup", daemon=True).start()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -37,6 +70,7 @@ async def lifespan(app: FastAPI):
         _CMUDICT_AVAILABLE,
         _WORDFREQ_AVAILABLE,
     )
+    _wakeup_backend_once()
     yield
 
 
