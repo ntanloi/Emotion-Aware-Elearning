@@ -56,6 +56,9 @@ public class AdminService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LessonAlertTicketRepository lessonAlertTicketRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+
     private static final Map<String, String> FIXED_SECTION_NAMES = Map.of(
             "VOCAB", "Từ vựng",
             "GRAMMAR", "Ngữ pháp",
@@ -487,30 +490,43 @@ public class AdminService {
     }
 
     /**
-     * Chạy lại phân tích chuẩn đề thi TOEIC bằng AI theo yêu cầu của Quản trị viên
+     * Chạy lại phân tích chuẩn đề thi TOEIC bằng AI theo yêu cầu của Quản trị viên.
+     * Tach transaction ngan cho tao run & ghi audit, de Phase 2 (goi Gemini / toeic-nlp) chay ngoai transaction,
+     * tranh UnexpectedRollbackException va khong giam ket noi DB trong luc goi HTTP.
      */
-    @Transactional
     public String reAuditCourseWithAi(String adminId, String courseId) {
-        User admin = userRepository.findById(adminId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy quản trị viên"));
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khóa học"));
+        record InitAudit(User admin, String runId) {}
 
-        var modCtx = moderationContextBuilder.buildContext(course);
-        var newRun = com.elearning.emotion.entity.ModerationRun.builder()
-                .course(course)
-                .submittedAt(java.time.LocalDateTime.now())
-                .policyVersion(modCtx.getPolicyVersion())
-                .contentHash(modCtx.getContentHash())
-                .status("SUBMITTED")
-                .riskScore(0)
-                .riskLevel("LOW")
-                .build();
-        newRun = moderationRunRepository.save(newRun);
-        moderationAnalysisService.runAnalysis(course, newRun);
+        java.util.function.Supplier<InitAudit> initAction = () -> {
+            User admin = userRepository.findById(adminId)
+                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy quản trị viên"));
+            Course course = courseRepository.findById(courseId)
+                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khóa học"));
 
-        String freshReport = course.getAiModerationReport();
-        auditService.log(admin, "AI_REAUDIT_COURSE", "COURSE", courseId, "{}");
+            var modCtx = moderationContextBuilder.buildContext(course);
+            var newRun = ModerationRun.builder()
+                    .course(course)
+                    .submittedAt(java.time.LocalDateTime.now())
+                    .policyVersion(modCtx.getPolicyVersion())
+                    .contentHash(modCtx.getContentHash())
+                    .status("SUBMITTED")
+                    .riskScore(0)
+                    .riskLevel("LOW")
+                    .build();
+            newRun = moderationRunRepository.save(newRun);
+            return new InitAudit(admin, newRun.getId());
+        };
+
+        InitAudit init = transactionTemplate != null
+                ? transactionTemplate.execute(status -> initAction.get())
+                : initAction.get();
+
+        moderationAnalysisService.runAnalysis(courseId, init.runId());
+
+        String freshReport = courseRepository.findById(courseId)
+                .map(Course::getAiModerationReport)
+                .orElse(null);
+        auditService.log(init.admin(), "AI_REAUDIT_COURSE", "COURSE", courseId, "{}");
         return freshReport != null ? freshReport : "{}";
     }
 

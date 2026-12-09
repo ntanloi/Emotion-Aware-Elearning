@@ -3,6 +3,7 @@ package com.elearning.emotion.moderation.client;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.*;
@@ -12,9 +13,11 @@ import org.springframework.web.client.RestTemplate;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Component
 @Slf4j
@@ -31,13 +34,17 @@ public class HttpModerationLlmClient implements ModerationLlmClient {
     private final String apiUrl;
     private final int maxCallsPerCourse;
     private final int maxCallsPerDay;
+    private long minIntervalMs;
 
     private String systemPrompt = "";
 
-    // Bộ đếm giới hạn số lượt gọi trong ngày
+    // Bộ đếm giới hạn số lượt gọi trong ngày và giãn nhịp tránh 429 RPM
     private volatile LocalDate currentDay = LocalDate.now();
     private final AtomicInteger dailyCallsCounter = new AtomicInteger(0);
+    private final AtomicLong lastCallStartedMs = new AtomicLong(0L);
+    private final Object rateLock = new Object();
 
+    @Autowired
     public HttpModerationLlmClient(
             LlmCacheService llmCacheService,
             ObjectMapper objectMapper,
@@ -48,7 +55,8 @@ public class HttpModerationLlmClient implements ModerationLlmClient {
             @Value("${app.moderation.llm.api-url:https://api.openai.com/v1/chat/completions}") String apiUrl,
             @Value("${app.moderation.llm.timeout-ms:15000}") int timeoutMs,
             @Value("${app.moderation.llm.max-calls-per-course:20}") int maxCallsPerCourse,
-            @Value("${app.moderation.llm.max-calls-per-day:100}") int maxCallsPerDay) {
+            @Value("${app.moderation.llm.max-calls-per-day:100}") int maxCallsPerDay,
+            @Value("${app.moderation.llm.min-interval-ms:-1}") long configuredMinIntervalMs) {
 
         this.llmCacheService = llmCacheService;
         this.objectMapper = objectMapper;
@@ -59,6 +67,12 @@ public class HttpModerationLlmClient implements ModerationLlmClient {
         this.apiUrl = apiUrl;
         this.maxCallsPerCourse = maxCallsPerCourse;
         this.maxCallsPerDay = maxCallsPerDay;
+        if (configuredMinIntervalMs >= 0) {
+            this.minIntervalMs = configuredMinIntervalMs;
+        } else {
+            // Gemini Free Tier gioi han 15 RPM -> tu gian nhip ~4.2s/call (~14 RPM)
+            this.minIntervalMs = (apiUrl != null && apiUrl.contains("generativelanguage.googleapis.com")) ? 4200L : 0L;
+        }
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(timeoutMs);
@@ -66,6 +80,20 @@ public class HttpModerationLlmClient implements ModerationLlmClient {
         this.restTemplate = new RestTemplate(factory);
 
         loadSystemPrompt();
+    }
+
+    public HttpModerationLlmClient(
+            LlmCacheService llmCacheService,
+            ObjectMapper objectMapper,
+            boolean enabled,
+            String provider,
+            String model,
+            String apiKey,
+            String apiUrl,
+            int timeoutMs,
+            int maxCallsPerCourse,
+            int maxCallsPerDay) {
+        this(llmCacheService, objectMapper, enabled, provider, model, apiKey, apiUrl, timeoutMs, maxCallsPerCourse, maxCallsPerDay, 0L);
     }
 
     private void loadSystemPrompt() {
@@ -103,11 +131,12 @@ public class HttpModerationLlmClient implements ModerationLlmClient {
             return LlmAnalysisResponse.failed("Lớp LLM chưa được bật hoặc chưa cấu hình API Key.", model, promptVersion);
         }
 
-        // 1. Kiểm tra bộ nhớ đệm theo content_hash
-        if (contentHash != null) {
-            Optional<String> cached = llmCacheService.getCachedResult(contentHash, ruleId, promptVersion, model);
+        // 1. Kiểm tra bộ nhớ đệm theo SHA-256(key + noi dung dataJson) -> vua khop CHAR(64), vua tu lam moi khi sua noi dung
+        String resolvedHash = computeContentHash64(contentHash, dataJson);
+        if (resolvedHash != null) {
+            Optional<String> cached = llmCacheService.getCachedResult(resolvedHash, ruleId, promptVersion, model);
             if (cached.isPresent()) {
-                log.debug("Trúng cache LLM cho rule {} (hash: {})", ruleId, contentHash);
+                log.debug("Trúng cache LLM cho rule {} (hash: {})", ruleId, resolvedHash);
                 return LlmAnalysisResponse.builder()
                         .success(true)
                         .rawJson(cached.get())
@@ -128,6 +157,8 @@ public class HttpModerationLlmClient implements ModerationLlmClient {
         String userContent = promptTemplate.replace("{data}", dataJson != null ? dataJson : "{}");
 
         try {
+            paceBeforeCall();
+
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.setBearerAuth(apiKey);
@@ -157,8 +188,8 @@ public class HttpModerationLlmClient implements ModerationLlmClient {
                     objectMapper.readTree(content);
 
                     // Lưu vào bộ nhớ đệm
-                    if (contentHash != null) {
-                        llmCacheService.saveCache(contentHash, ruleId, promptVersion, model, content);
+                    if (resolvedHash != null) {
+                        llmCacheService.saveCache(resolvedHash, ruleId, promptVersion, model, content);
                     }
 
                     return LlmAnalysisResponse.builder()
@@ -175,6 +206,36 @@ public class HttpModerationLlmClient implements ModerationLlmClient {
         }
 
         return LlmAnalysisResponse.failed("Không nhận được phản hồi hợp lệ từ LLM.", model, promptVersion);
+    }
+
+    private void paceBeforeCall() {
+        if (minIntervalMs <= 0) return;
+        synchronized (rateLock) {
+            long now = System.currentTimeMillis();
+            long prev = lastCallStartedMs.get();
+            if (prev > 0) {
+                long waitMs = minIntervalMs - (now - prev);
+                if (waitMs > 0) {
+                    try {
+                        Thread.sleep(waitMs);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+            lastCallStartedMs.set(System.currentTimeMillis());
+        }
+    }
+
+    static String computeContentHash64(String contentHash, String dataJson) {
+        if (contentHash == null) return null;
+        String combined = contentHash + "|" + (dataJson != null ? dataJson : "");
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(combined.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (Exception e) {
+            return combined.length() <= 64 ? combined : combined.substring(0, 64);
+        }
     }
 
     private synchronized void checkAndResetDailyCounter() {
