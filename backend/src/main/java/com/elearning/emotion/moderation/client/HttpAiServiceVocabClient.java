@@ -69,8 +69,9 @@ public class HttpAiServiceVocabClient implements AiServiceVocabClient {
 
         for (VocabCheckItemDto item : items) {
             String wordKey = item.getWord().toLowerCase().trim();
-            if (vocabCache.containsKey(wordKey)) {
-                resultMap.put(wordKey, vocabCache.get(wordKey));
+            String cacheKey = buildVocabCacheKey(item);
+            if (vocabCache.containsKey(cacheKey)) {
+                resultMap.put(wordKey, vocabCache.get(cacheKey));
             } else {
                 toFetch.add(item);
             }
@@ -99,11 +100,13 @@ public class HttpAiServiceVocabClient implements AiServiceVocabClient {
                 JsonNode root = objectMapper.readTree(response.getBody());
                 JsonNode results = root.path("results");
                 if (results.isArray()) {
-                    for (JsonNode node : results) {
+                    for (int i = 0; i < results.size(); i++) {
+                        JsonNode node = results.get(i);
                         VocabCheckResultDto dto = objectMapper.treeToValue(node, VocabCheckResultDto.class);
-                        String k = dto.getWord().toLowerCase().trim();
-                        vocabCache.put(k, dto);
-                        resultMap.put(k, dto);
+                        String wordKey = dto.getWord().toLowerCase().trim();
+                        String cacheKey = i < toFetch.size() ? buildVocabCacheKey(toFetch.get(i)) : wordKey;
+                        vocabCache.put(cacheKey, dto);
+                        resultMap.put(wordKey, dto);
                     }
                 }
                 return resultMap;
@@ -117,6 +120,13 @@ public class HttpAiServiceVocabClient implements AiServiceVocabClient {
         }
 
         return resultMap;
+    }
+
+    private static String buildVocabCacheKey(VocabCheckItemDto item) {
+        String w = item.getWord() != null ? item.getWord().toLowerCase().trim() : "";
+        String pos = item.getPartOfSpeech() != null ? item.getPartOfSpeech().toLowerCase().trim() : "";
+        String ipa = item.getIpa() != null ? item.getIpa().trim() : "";
+        return w + "|" + pos + "|" + ipa;
     }
 
     @Override

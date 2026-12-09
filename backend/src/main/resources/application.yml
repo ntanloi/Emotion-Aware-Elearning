@@ -184,6 +184,7 @@ app:
       batch-size: ${LLM_BATCH_SIZE:5}
       max-calls-per-course: ${LLM_MAX_CALLS_PER_COURSE:20}
       max-calls-per-day: ${LLM_MAX_CALLS_PER_DAY:100}
+      min-interval-ms: ${LLM_MIN_INTERVAL_MS:-1}
   chat:
     llm:
       enabled: ${CHAT_LLM_ENABLED:false}

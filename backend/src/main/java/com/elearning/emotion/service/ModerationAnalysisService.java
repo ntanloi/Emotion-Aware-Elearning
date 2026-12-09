@@ -161,19 +161,19 @@ public class ModerationAnalysisService {
 
             entityIssues.add(ModerationIssue.builder()
                     .run(run)
-                    .issueKey(issueKey)
-                    .ruleId(ri.getRuleId())
-                    .category(ri.getCategory())
-                    .severity(ri.getSeverity().name())
-                    .source(ri.getSource() != null ? ri.getSource() : "RULE")
-                    .targetType(ri.getTargetType())
-                    .targetId(ri.getTargetId())
-                    .message(ri.getMessage())
-                    .suggestion(ri.getSuggestion())
-                    .evidence(ri.getEvidence())
+                    .issueKey(truncate(issueKey, 64))
+                    .ruleId(truncate(ri.getRuleId(), 20))
+                    .category(truncate(ri.getCategory(), 20))
+                    .severity(truncate(ri.getSeverity().name(), 8))
+                    .source(truncate(ri.getSource() != null ? ri.getSource() : "RULE", 5))
+                    .targetType(truncate(ri.getTargetType(), 20))
+                    .targetId(truncate(ri.getTargetId(), 36))
+                    .message(truncate(ri.getMessage(), 500))
+                    .suggestion(truncate(ri.getSuggestion(), 500))
+                    .evidence(truncate(ri.getEvidence(), 500))
                     .confidence(ri.getConfidence())
-                    .model(ri.getModel())
-                    .promptVersion(ri.getPromptVersion())
+                    .model(truncate(ri.getModel(), 60))
+                    .promptVersion(truncate(ri.getPromptVersion(), 20))
                     .build());
         }
 
@@ -271,5 +271,10 @@ public class ModerationAnalysisService {
                 log.warn("[ModerationAnalysisService] Không thể phát sự kiện moderation-run TIMEOUT: {}", ex.getMessage());
             }
         }
+    }
+
+    private static String truncate(String s, int maxLen) {
+        if (s == null) return null;
+        return s.length() <= maxLen ? s : s.substring(0, maxLen);
     }
 }
