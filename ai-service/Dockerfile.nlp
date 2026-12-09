@@ -1,0 +1,14 @@
+FROM python:3.11-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 NLTK_DATA=/usr/local/share/nltk_data
+WORKDIR /app
+
+COPY requirements-nlp.txt .
+RUN pip install --no-cache-dir -r requirements-nlp.txt \
+    && python -m nltk.downloader -d /usr/local/share/nltk_data wordnet cmudict omw-1.4 punkt
+
+COPY app/__init__.py /app/app/__init__.py
+COPY app/vocab_checker.py /app/app/vocab_checker.py
+COPY app/main_nlp.py /app/app/main_nlp.py
+
+EXPOSE 8000
+CMD ["sh", "-c", "exec uvicorn app.main_nlp:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]

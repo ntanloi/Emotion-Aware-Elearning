@@ -31,7 +31,7 @@ public class HttpAiServiceVocabClient implements AiServiceVocabClient {
             @Value("${app.moderation.ai-service.url:http://localhost:8000}") String baseUrl,
             @Value("${app.moderation.ai-service.enabled:true}") boolean enabled,
             @Value("${app.ai-service.secret:}") String secret,
-            @Value("${app.moderation.ai-service.timeout-ms:4000}") int timeoutMs,
+            @Value("${app.moderation.ai-service.timeout-ms:45000}") int timeoutMs,
             ObjectMapper objectMapper) {
         this.baseUrl = baseUrl.replaceAll("/+$", "");
         this.enabled = enabled;

@@ -1,6 +1,7 @@
 package com.elearning.emotion.service;
 
 import com.elearning.emotion.dto.AdaptiveSuggestionDto;
+import com.elearning.emotion.dto.EmotionBatchClientRequest;
 import com.elearning.emotion.dto.EmotionBatchFramesRequest;
 import com.elearning.emotion.dto.EmotionBatchFramesResponseDto;
 import com.elearning.emotion.dto.EmotionBatchLabeledRequest;
@@ -19,19 +20,32 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Noi ghi nhan Dong cam xuc (EMOTION_LOGS) - ho tro CA 2 che do dau vao:
- *  1) ingestLabeled(): client da tu tinh nhan san (vd face-api.js chay trong browser).
+ * Noi ghi nhan Dong cam xuc (EMOTION_LOGS) - ho tro cac che do dau vao:
+ *  1) ingestClientPredictions(): client tu suy luan bang MediaPipe WASM tren trinh duyet,
+ *     chi gui ket qua va van chay day du Adaptive Suggestions, FACE_LOST va SSE giang vien.
  *  2) ingestFrames(): client gui anh tho, service nay goi EmotionRecognitionClient (interface)
  *     de suy luan qua AI Service va danh gia Adaptive Suggestions (Giai doan 8).
+ *  3) ingestLabeled(): client da tu tinh nhan san (che do face-api.js/legacy).
  */
 @Service
 @RequiredArgsConstructor
 @Transactional
 @Slf4j
 public class EmotionIngestService {
+
+    private static final Set<String> ALLOWED_EMOTION_LABELS = Set.of(
+            "neutral", "happy", "sad", "angry", "fearful", "disgusted", "surprised", "no_face"
+    );
+    private static final Set<String> ALLOWED_LEARNING_STATES = Set.of(
+            "ENGAGED", "INTERESTED", "CONFUSED", "BORED", "NEUTRAL", "NO_FACE"
+    );
 
     private final EmotionRecognitionClient emotionRecognitionClient;
     private final EmotionLogRepository emotionLogRepository;
@@ -49,15 +63,33 @@ public class EmotionIngestService {
 
     public EmotionBatchFramesResponseDto ingestFrames(String sessionId, EmotionBatchFramesRequest req, String userId) {
         var state = ensureSessionState(sessionId, userId);
+        List<EmotionPrediction> predictions = emotionRecognitionClient.predictBatch(sessionId, req.images());
+        return processPredictions(state, sessionId, predictions, req.videoTimeSec(), req.playbackRate(), req.videoDurationSec());
+    }
+
+    /** Nhận lô dự đoán đã tính sẵn trên trình duyệt (MediaPipe WASM), dùng chung toàn bộ pipeline phía sau. */
+    public EmotionBatchFramesResponseDto ingestClientPredictions(String sessionId, EmotionBatchClientRequest req, String userId) {
+        var state = ensureSessionState(sessionId, userId);
+        List<EmotionPrediction> predictions = req.predictions().stream()
+                .map(EmotionIngestService::toValidatedPrediction)
+                .toList();
+        return processPredictions(state, sessionId, predictions, req.videoTimeSec(), req.playbackRate(), req.videoDurationSec());
+    }
+
+    private EmotionBatchFramesResponseDto processPredictions(
+            com.elearning.emotion.service.emotion.SessionSlidingWindowCache.SessionMemoryState state,
+            String sessionId,
+            List<EmotionPrediction> predictions,
+            Float videoTimeSec,
+            Double playbackRate,
+            Integer videoDurationSec) {
         String contentItemId = state.getContentItemId();
         String sessionUserId = state.getUserId();
-
-        List<EmotionPrediction> predictions = emotionRecognitionClient.predictBatch(sessionId, req.images());
 
         List<EmotionLogDto> logs = predictions.stream().map(p -> {
             AiModel model = resolveOrCreateModel(p.modelVersion());
             String lState = p.learningState() != null ? p.learningState() : EmotionPrediction.mapDefaultLearningState(p.emotionLabel());
-            Float vTime = req.videoTimeSec() != null ? req.videoTimeSec() : p.videoTimeSec();
+            Float vTime = videoTimeSec != null ? videoTimeSec : p.videoTimeSec();
             String logId = java.util.UUID.randomUUID().toString();
 
             // 1. Cập nhật cửa sổ trượt trong RAM tức thì (<0.1ms)
@@ -81,7 +113,7 @@ public class EmotionIngestService {
         }).toList();
 
         // 3. Đánh giá gợi ý thích ứng từ bộ nhớ RAM (độ trễ siêu thấp)
-        AdaptiveSuggestionDto suggestion = adaptiveSuggestionService.evaluateSuggestions(sessionId, state.getStatus(), req.videoTimeSec());
+        AdaptiveSuggestionDto suggestion = adaptiveSuggestionService.evaluateSuggestions(sessionId, state.getStatus(), videoTimeSec);
 
         // 4. Cập nhật thời gian học thực tế active_seconds (giới hạn 10s/lần)
         LocalDateTime now = LocalDateTime.now();
@@ -117,8 +149,8 @@ public class EmotionIngestService {
                         attemptSnap = attemptService.applyBatch(
                                 attemptId,
                                 samples,
-                                req.playbackRate() != null ? req.playbackRate() : 1.0,
-                                req.videoDurationSec()
+                                playbackRate != null ? playbackRate : 1.0,
+                                videoDurationSec
                         );
                     }
                 } catch (Exception ex) {
@@ -129,6 +161,50 @@ public class EmotionIngestService {
         }
 
         return new EmotionBatchFramesResponseDto(logs, suggestion, buildDebug(predictions), sessionStatus, attemptSnap);
+    }
+
+    private static EmotionPrediction toValidatedPrediction(EmotionBatchClientRequest.ClientPredictionItem item) {
+        String rawLabel = item.emotionLabel() != null ? item.emotionLabel().trim().toLowerCase(Locale.ROOT) : "neutral";
+        String emotionLabel = ALLOWED_EMOTION_LABELS.contains(rawLabel) ? rawLabel : "neutral";
+
+        String rawState = item.learningState() != null ? item.learningState().trim().toUpperCase(Locale.ROOT) : "";
+        String learningState = ALLOWED_LEARNING_STATES.contains(rawState)
+                ? rawState
+                : EmotionPrediction.mapDefaultLearningState(emotionLabel);
+
+        float confidence = Float.isFinite(item.confidenceScore())
+                ? Math.max(0.0f, Math.min(1.0f, item.confidenceScore()))
+                : 0.0f;
+
+        Map<String, Float> sanitizedRaw = new LinkedHashMap<>();
+        if (item.rawScores() != null) {
+            for (Map.Entry<String, Float> e : item.rawScores().entrySet()) {
+                if (e.getKey() == null) continue;
+                String key = e.getKey().trim().toLowerCase(Locale.ROOT);
+                if (!ALLOWED_EMOTION_LABELS.contains(key)) continue;
+                Float v = e.getValue();
+                float val = (v != null && Float.isFinite(v)) ? Math.max(0.0f, Math.min(1.0f, v)) : 0.0f;
+                sanitizedRaw.put(key, val);
+            }
+        }
+
+        String rawVersion = item.modelVersion() != null ? item.modelVersion().trim() : "";
+        String version = rawVersion.isEmpty()
+                ? "mediapipe-rules-ml-v1.0-wasm"
+                : rawVersion.substring(0, Math.min(rawVersion.length(), 100));
+
+        List<String> cues = item.cues() == null
+                ? List.of()
+                : item.cues().stream()
+                    .filter(c -> c != null && !c.isBlank())
+                    .map(c -> {
+                        String trimmed = c.trim();
+                        return trimmed.length() > 64 ? trimmed.substring(0, 64) : trimmed;
+                    })
+                    .limit(10)
+                    .toList();
+
+        return new EmotionPrediction(emotionLabel, learningState, confidence, sanitizedRaw, version, item.videoTimeSec(), cues);
     }
 
     /**
@@ -231,12 +307,13 @@ public class EmotionIngestService {
 
     private AiModel resolveOrCreateModel(String version) {
         if (version == null) version = "default";
+        String framework = version.contains("wasm") ? "mediapipe-wasm" : "pytorch";
         return modelCache.computeIfAbsent(version, v ->
                 aiModelRepository.findAll().stream()
                         .filter(m -> v.equals(m.getVersion()))
                         .findFirst()
                         .orElseGet(() -> aiModelRepository.save(
-                                AiModel.builder().version(v).framework("pytorch").isActive(true).build()))
+                                AiModel.builder().version(v).framework(framework).isActive(true).build()))
         );
     }
 
