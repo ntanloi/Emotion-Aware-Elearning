@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveAdminIssueTarget } from '../features/admin/utils/adminIssueNavigation.js'
+import {
+  normalizePreviewOption,
+  resolveAdminIssueTarget,
+  resolveQuestionSubFocus,
+} from '../features/admin/utils/adminIssueNavigation.js'
 
 const samplePreviewData = {
   sections: [
@@ -112,4 +116,35 @@ test('resolveAdminIssueTarget safely resolves SECTION and GROUP or prevents inva
     { courseId: 'course-979a', previewData: samplePreviewData }
   )
   assert.equal(unmappedMediaTarget.action, 'UNAVAILABLE')
+})
+
+test('normalizePreviewOption supports AnswerOptionDto label/content and legacy optionLabel/optionText', () => {
+  assert.deepEqual(
+    normalizePreviewOption({ id: 'o1', label: 'A', content: 'At the airport', isCorrect: true }),
+    { label: 'A', content: 'At the airport' }
+  )
+  assert.deepEqual(
+    normalizePreviewOption({ id: 'o2', optionLabel: 'B', optionText: 'On the train' }),
+    { label: 'B', content: 'On the train' }
+  )
+  assert.deepEqual(normalizePreviewOption(null), { label: '', content: '' })
+})
+
+test('resolveQuestionSubFocus detects EXPLANATION and OPTIONS targets accurately', () => {
+  assert.equal(
+    resolveQuestionSubFocus({ type: 'QUESTION', id: 'q1', ruleId: 'TXT-11', message: 'tại Lời giải thích: cụm từ sai' }),
+    'EXPLANATION'
+  )
+  assert.equal(
+    resolveQuestionSubFocus({ type: 'QUESTION', id: 'q1', ruleId: 'AI-03', message: 'Lời giải thích mâu thuẫn' }),
+    'EXPLANATION'
+  )
+  assert.equal(
+    resolveQuestionSubFocus({ type: 'QUESTION', id: 'q1', ruleId: 'CM-01', message: 'Thiếu đáp án đúng' }),
+    'OPTIONS'
+  )
+  assert.equal(
+    resolveQuestionSubFocus({ type: 'QUESTION', id: 'q1', ruleId: 'TXT-11', message: 'tại Đề bài: lỗi chính tả' }),
+    null
+  )
 })

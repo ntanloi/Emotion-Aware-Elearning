@@ -178,3 +178,39 @@ export function resolveAdminIssueTarget(issue, { courseId, previewData } = {}) {
         : 'Không xác định được vị trí bài học tương ứng cho cảnh báo này.',
   }
 }
+
+const EXPLANATION_FOCUS_RULES = new Set(['AI-03', 'CM-07', 'CM-08'])
+const OPTIONS_FOCUS_RULES = new Set(['AI-01', 'AI-02', 'CM-01', 'CM-02', 'CM-03', 'CM-04', 'CM-11'])
+
+/**
+ * Xác định vùng con cần nhấn mạnh và ưu tiên cuộn tới bên trong một câu hỏi.
+ */
+export function resolveQuestionSubFocus(focusAnchor) {
+  if (!focusAnchor || focusAnchor.type !== 'QUESTION') return null
+  const rule = (focusAnchor.ruleId || '').trim().toUpperCase()
+  const msg = focusAnchor.message || ''
+
+  if (EXPLANATION_FOCUS_RULES.has(rule) || /lời giải thích|giải thích/i.test(msg)) {
+    return 'EXPLANATION'
+  }
+  if (OPTIONS_FOCUS_RULES.has(rule) || /đáp án|phương án|lựa chọn/i.test(msg)) {
+    return 'OPTIONS'
+  }
+  return null
+}
+
+/**
+ * Chuẩn hóa nhãn (A/B/C/D) và nội dung phương án trả lời từ DTO backend (label/content)
+ * hoặc dữ liệu cũ (optionLabel/optionText).
+ */
+export function normalizePreviewOption(opt) {
+  if (!opt || typeof opt !== 'object') {
+    return { label: '', content: '' }
+  }
+  const rawLabel = opt.label ?? opt.optionLabel ?? ''
+  const rawContent = opt.content ?? opt.optionText ?? ''
+  return {
+    label: String(rawLabel).trim(),
+    content: String(rawContent),
+  }
+}

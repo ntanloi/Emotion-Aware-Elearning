@@ -151,6 +151,16 @@ export default function AdminCourseReviewDetailPage() {
       return
     }
 
+    // Nếu bài học đang mở sẵn rồi thì giữ nguyên DOM và chỉ cập nhật neo cuộn, không gọi lại API gây tụt/mất vị trí
+    if (
+      selectedItem?.id &&
+      String(selectedItem.id) === String(item.id) &&
+      itemDetail &&
+      String(itemDetail.id) === String(item.id)
+    ) {
+      return
+    }
+
     setSelectedItem(item)
     try {
       setItemLoading(true)
@@ -207,6 +217,7 @@ export default function AdminCourseReviewDetailPage() {
         type: 'COURSE',
         id: target.anchorId || 'course-overview-banner',
         ruleId: target.ruleId,
+        message: issue.message || '',
         ts: Date.now(),
       })
       handleSelectItem(null, { keepAnchor: true })
@@ -218,6 +229,7 @@ export default function AdminCourseReviewDetailPage() {
         type: target.anchorType || 'ITEM',
         id: target.anchorId || target.contentItemId,
         ruleId: target.ruleId,
+        message: issue.message || '',
         ts: Date.now(),
       })
       handleSelectItem(target.itemSummary, { keepAnchor: true })
