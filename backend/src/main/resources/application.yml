@@ -168,7 +168,9 @@ app:
     languagetool:
       enabled: ${LANGUAGETOOL_ENABLED:true}
       url: ${LANGUAGETOOL_URL:http://localhost:8010/v2/check}
-      timeout-ms: 3000
+      timeout-ms: ${LANGUAGETOOL_TIMEOUT_MS:10000}
+      min-interval-ms: ${LANGUAGETOOL_MIN_INTERVAL_MS:-1}
+      cooldown-ms: ${LANGUAGETOOL_COOLDOWN_MS:60000}
     ai-service:
       enabled: ${MODERATION_AI_ENABLED:true}
       url: ${AI_SERVICE_URL:http://localhost:8000}

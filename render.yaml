@@ -101,9 +101,14 @@ services:
         sync: false
       - key: SEPAY_API_KEY
         sync: false
-      # --- Tat bot cac tinh nang nang RAM ---
+      # --- Kiem duyet ngu phap LanguageTool qua Public API (0 MB RAM) ---
       - key: LANGUAGETOOL_ENABLED
-        value: "false"
+        value: "true"
+      - key: LANGUAGETOOL_URL
+        value: "https://api.languagetool.org/v2/check"
+      - key: LANGUAGETOOL_TIMEOUT_MS
+        value: "10000"
+      # --- Tat bot LLM neu chua cau hinh API key / quota ---
       - key: MODERATION_LLM_ENABLED
         value: "false"
       - key: REWARD_ENABLED
