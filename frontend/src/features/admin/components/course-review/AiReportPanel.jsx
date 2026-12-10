@@ -72,7 +72,14 @@ export default function AiReportPanel({
         severity: i.level || 'WARNING',
         message: i.message,
         suggestion: i.suggestion,
+        evidence: i.evidence,
+        targetType: i.targetType,
         targetId: i.targetId,
+        contentItemId: i.contentItemId,
+        anchorType: i.anchorType,
+        anchorId: i.anchorId,
+        targetTitle: i.targetTitle,
+        anchorLabel: i.anchorLabel,
       }))
     }
     return []
@@ -336,6 +343,27 @@ export default function AiReportPanel({
                         {issue.source === 'LLM' ? 'AI' : issue.source === 'TOOL' ? 'CÔNG CỤ' : 'LUẬT'}
                       </span>
                     )}
+
+                    {(issue.anchorLabel || issue.targetTitle) && (
+                      <span
+                        style={{
+                          background: '#f8fafc',
+                          color: '#475569',
+                          border: '1px solid var(--border)',
+                          padding: '1px 6px',
+                          borderRadius: 4,
+                          fontSize: 10.5,
+                          fontWeight: 600,
+                          maxWidth: 180,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                        title={[issue.targetTitle, issue.anchorLabel].filter(Boolean).join(' • ')}
+                      >
+                        {issue.anchorLabel || issue.targetTitle}
+                      </span>
+                    )}
                   </div>
 
                   {(issue.targetId || issue.contentItemId) && (
@@ -370,6 +398,23 @@ export default function AiReportPanel({
                 <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)', lineHeight: 1.5, marginBottom: 4 }}>
                   {issue.message}
                 </div>
+
+                {issue.evidence && issue.evidence !== issue.message && (
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      color: 'var(--text-muted)',
+                      background: 'var(--bg)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 6,
+                      padding: '4px 8px',
+                      marginBottom: 4,
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    <strong>Trích đoạn:</strong> {issue.evidence}
+                  </div>
+                )}
 
                 {/* Gợi ý xử lý */}
                 {issue.suggestion && (

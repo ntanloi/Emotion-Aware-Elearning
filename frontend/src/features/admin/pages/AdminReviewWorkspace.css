@@ -226,6 +226,22 @@
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   transition: border-color 0.15s ease;
+  scroll-margin-top: 16px;
+}
+
+#course-overview-banner,
+#course-description-box,
+[id^="vocab-"],
+[id^="passage-"],
+[id^="question-"] {
+  scroll-margin-top: 16px;
+}
+
+.is-sub-highlighted {
+  outline: 2px solid #f59e0b !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16) !important;
+  border-radius: 8px;
 }
 
 .preview-question-card:hover {

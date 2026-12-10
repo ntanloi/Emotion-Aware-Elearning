@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import RichTextViewer from '@shared/components/RichTextViewer.jsx'
 import { stripHtml } from '@admin/utils/adminFormatters.js'
+import { normalizePreviewOption, resolveQuestionSubFocus } from '@admin/utils/adminIssueNavigation.js'
 
 const HAS_HTML_TAG_RE = /<[a-z][\s\S]*>/i
 const HAS_RICH_MEDIA_RE = /<(img|audio|video|iframe|table|hr)\b/i
@@ -57,21 +58,70 @@ export default function ContentViewer({
       elementId = 'item-video-box'
     }
 
-    const timer = setTimeout(() => {
-      if (elementId) {
-        const el = document.getElementById(elementId)
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-          return
+    const subFocus = resolveQuestionSubFocus(focusAnchor)
+    const subElementId =
+      focusAnchor.type === 'QUESTION' && focusAnchor.id && subFocus
+        ? `question-${focusAnchor.id}-${subFocus === 'EXPLANATION' ? 'explanation' : 'options'}`
+        : null
+
+    let userScrolled = false
+    const centerCol = document.querySelector('.admin-workspace-col-center')
+    const stopFollow = () => {
+      userScrolled = true
+    }
+    if (centerCol) {
+      centerCol.addEventListener('wheel', stopFollow, { passive: true, once: true })
+      centerCol.addEventListener('touchstart', stopFollow, { passive: true, once: true })
+    }
+
+    const scrollTarget = (behavior = 'smooth') => {
+      const el = elementId ? document.getElementById(elementId) : null
+      if (el) {
+        const subEl = subElementId ? document.getElementById(subElementId) : null
+        if (centerCol && subEl && el.offsetHeight > centerCol.clientHeight - 24) {
+          subEl.scrollIntoView({ behavior, block: 'center' })
+        } else {
+          el.scrollIntoView({ behavior, block: 'start' })
         }
+        return true
       }
-      const centerCol = document.querySelector('.admin-workspace-col-center')
       if (centerCol) {
-        centerCol.scrollTo({ top: 0, behavior: 'smooth' })
+        centerCol.scrollTo({ top: 0, behavior })
+      }
+      return false
+    }
+
+    const pendingImgs = []
+    const onImgSettled = () => {
+      if (!userScrolled) {
+        scrollTarget('auto')
+      }
+    }
+
+    const timer = setTimeout(() => {
+      const found = scrollTarget('smooth')
+      if (found && centerCol) {
+        const imgs = Array.from(centerCol.querySelectorAll('img')).filter((img) => !img.complete)
+        imgs.forEach((img) => {
+          pendingImgs.push(img)
+          img.addEventListener('load', onImgSettled, { once: true })
+        })
       }
     }, 60)
 
-    return () => clearTimeout(timer)
+    const detachTimer = setTimeout(() => {
+      pendingImgs.forEach((img) => img.removeEventListener('load', onImgSettled))
+    }, 1500)
+
+    return () => {
+      clearTimeout(timer)
+      clearTimeout(detachTimer)
+      pendingImgs.forEach((img) => img.removeEventListener('load', onImgSettled))
+      if (centerCol) {
+        centerCol.removeEventListener('wheel', stopFollow)
+        centerCol.removeEventListener('touchstart', stopFollow)
+      }
+    }
   }, [focusAnchor, selectedItem, itemDetail, itemLoading])
 
   if (selectedItem === null) {
@@ -539,106 +589,178 @@ export default function ContentViewer({
               Danh sách câu hỏi & Đáp án đúng ({itemDetail.questions.length})
             </h4>
 
-            {itemDetail.questions.map((q, idx) => (
-              <div
-                key={q.id || idx}
-                className={`preview-question-card ${
-                  focusAnchor?.type === 'QUESTION' && String(focusAnchor?.id) === String(q.id)
-                    ? 'is-issue-highlighted'
-                    : ''
-                }`}
-                id={`question-${q.id}`}
-              >
-                <div className="preview-question-number">
-                  <span>Câu {idx + 1}</span>
-                  {q.tag && (
-                    <span
+            {itemDetail.questions.map((q, idx) => {
+              const isQuestionHighlighted =
+                focusAnchor?.type === 'QUESTION' && String(focusAnchor?.id) === String(q.id)
+              const subFocus = isQuestionHighlighted ? resolveQuestionSubFocus(focusAnchor) : null
+              const hasSubAnswerDetails =
+                q.matchingPairs?.length > 0 ||
+                q.wordChoicePairs?.length > 0 ||
+                q.sentenceFillBlanks?.length > 0 ||
+                q.dragDropOptions?.length > 0
+
+              return (
+                <div
+                  key={q.id || idx}
+                  className={`preview-question-card ${isQuestionHighlighted ? 'is-issue-highlighted' : ''}`}
+                  id={`question-${q.id}`}
+                >
+                  <div className="preview-question-number">
+                    <span>Câu {idx + 1}</span>
+                    {q.tag && (
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 500,
+                          color: '#64748b',
+                          background: '#f1f5f9',
+                          padding: '1px 6px',
+                          borderRadius: 4,
+                        }}
+                      >
+                        {q.tag}
+                      </span>
+                    )}
+                  </div>
+
+                  {q.imageUrl && (
+                    <div style={{ marginBottom: 10 }}>
+                      <img src={q.imageUrl} alt="Question" style={{ maxHeight: 220, borderRadius: 8 }} />
+                    </div>
+                  )}
+
+                  {q.audioUrl && (
+                    <div style={{ marginBottom: 10 }}>
+                      <audio src={q.audioUrl} controls style={{ width: '100%', height: 34 }} />
+                    </div>
+                  )}
+
+                  <div className="preview-question-prompt">{q.promptText}</div>
+
+                  {/* Các lựa chọn trắc nghiệm */}
+                  {q.options?.length > 0 && (
+                    <div
+                      id={`question-${q.id}-options`}
+                      className={`preview-options-list ${subFocus === 'OPTIONS' ? 'is-sub-highlighted' : ''}`}
+                    >
+                      {q.options.map((opt) => {
+                        const { label: optLabel, content: optText } = normalizePreviewOption(opt)
+                        return (
+                          <div
+                            key={opt.id}
+                            className={`preview-option-row ${opt.isCorrect ? 'correct' : ''}`}
+                          >
+                            {optLabel && (
+                              <div style={{ minWidth: 26, fontWeight: 700, fontSize: 13.5 }}>{optLabel}.</div>
+                            )}
+                            <div style={{ flex: 1 }}>
+                              {optText && optText.trim() !== '' ? (
+                                optText
+                              ) : (
+                                <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>(Xem nội dung qua audio)</span>
+                              )}
+                            </div>
+                            {opt.isCorrect && (
+                              <span
+                                style={{
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  color: '#15803d',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  background: '#dcfce7',
+                                  padding: '2px 8px',
+                                  borderRadius: 4,
+                                }}
+                              >
+                                <CheckCircle2 size={13} /> Đáp án đúng
+                              </span>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+
+                  {/* Đáp án điền từ / nghe chép */}
+                  {q.correctText && (
+                    <div
+                      id={q.options?.length ? undefined : `question-${q.id}-options`}
+                      className={subFocus === 'OPTIONS' && !q.options?.length ? 'is-sub-highlighted' : ''}
                       style={{
-                        fontSize: 11,
-                        fontWeight: 500,
-                        color: '#64748b',
-                        background: '#f1f5f9',
-                        padding: '1px 6px',
-                        borderRadius: 4,
+                        background: 'rgba(16, 185, 129, 0.08)',
+                        border: '1px solid rgba(16, 185, 129, 0.25)',
+                        padding: '8px 12px',
+                        borderRadius: 6,
+                        fontSize: 13,
+                        color: '#166534',
+                        marginBottom: 8,
                       }}
                     >
-                      {q.tag}
-                    </span>
+                      <strong>Đáp án chuẩn:</strong> {q.correctText}
+                    </div>
+                  )}
+
+                  {/* Các dạng đáp án đặc thù khác (nối cặp, chọn từ, điền câu, kéo thả) */}
+                  {hasSubAnswerDetails && (
+                    <div
+                      id={!q.options?.length && !q.correctText ? `question-${q.id}-options` : undefined}
+                      className={
+                        subFocus === 'OPTIONS' && !q.options?.length && !q.correctText ? 'is-sub-highlighted' : ''
+                      }
+                      style={{
+                        background: '#f0fdf4',
+                        border: '1px solid #bbf7d0',
+                        borderRadius: 8,
+                        padding: '10px 12px',
+                        fontSize: 12.5,
+                        color: '#166534',
+                        marginBottom: 8,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                      }}
+                    >
+                      <strong>Đáp án chuẩn:</strong>
+                      {q.matchingPairs?.map((p, pIdx) => (
+                        <div key={p.id || pIdx}>
+                          • {p.leftContent} → <strong>{p.rightContent}</strong>
+                        </div>
+                      ))}
+                      {q.wordChoicePairs?.map((p, pIdx) => (
+                        <div key={p.id || pIdx}>
+                          • Ô #{p.orderIndex ?? pIdx + 1}: {p.optionA} / {p.optionB} →{' '}
+                          <strong>Đáp án {p.correctOption}</strong>
+                        </div>
+                      ))}
+                      {q.sentenceFillBlanks?.map((b, bIdx) => (
+                        <div key={b.id || bIdx}>
+                          • Ô #{b.orderIndex ?? bIdx + 1}: <strong>{b.correctText}</strong>
+                          {b.hint ? ` (gợi ý: ${b.hint})` : ''}
+                        </div>
+                      ))}
+                      {q.dragDropOptions?.map((d, dIdx) => (
+                        <div key={d.id || dIdx}>
+                          • {d.text} {d.blankOrder ? `→ Ô #${d.blankOrder}` : ''}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Giải thích chi tiết */}
+                  {q.explanation && (
+                    <div
+                      id={`question-${q.id}-explanation`}
+                      className={`preview-explanation-box ${subFocus === 'EXPLANATION' ? 'is-sub-highlighted' : ''}`}
+                    >
+                      <strong>Giải thích chi tiết:</strong>
+                      <div style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{q.explanation}</div>
+                    </div>
                   )}
                 </div>
-
-                {q.imageUrl && (
-                  <div style={{ marginBottom: 10 }}>
-                    <img src={q.imageUrl} alt="Question" style={{ maxHeight: 220, borderRadius: 8 }} />
-                  </div>
-                )}
-
-                {q.audioUrl && (
-                  <div style={{ marginBottom: 10 }}>
-                    <audio src={q.audioUrl} controls style={{ width: '100%', height: 34 }} />
-                  </div>
-                )}
-
-                <div className="preview-question-prompt">{q.promptText}</div>
-
-                {/* Các lựa chọn trắc nghiệm */}
-                {q.options?.length > 0 && (
-                  <div className="preview-options-list">
-                    {q.options.map((opt) => (
-                      <div
-                        key={opt.id}
-                        className={`preview-option-row ${opt.isCorrect ? 'correct' : ''}`}
-                      >
-                        <div style={{ width: 26, fontWeight: 700, fontSize: 13.5 }}>{opt.optionLabel}.</div>
-                        <div style={{ flex: 1 }}>{opt.optionText}</div>
-                        {opt.isCorrect && (
-                          <span
-                            style={{
-                              fontSize: 11.5,
-                              fontWeight: 700,
-                              color: '#15803d',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              background: '#dcfce7',
-                              padding: '2px 8px',
-                              borderRadius: 4,
-                            }}
-                          >
-                            <CheckCircle2 size={13} /> Đáp án đúng
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Đáp án điền từ / nghe chép */}
-                {q.correctText && (
-                  <div
-                    style={{
-                      background: 'rgba(16, 185, 129, 0.08)',
-                      border: '1px solid rgba(16, 185, 129, 0.25)',
-                      padding: '8px 12px',
-                      borderRadius: 6,
-                      fontSize: 13,
-                      color: '#166534',
-                      marginBottom: 8,
-                    }}
-                  >
-                    <strong>Đáp án chuẩn:</strong> {q.correctText}
-                  </div>
-                )}
-
-                {/* Giải thích chi tiết */}
-                {q.explanation && (
-                  <div className="preview-explanation-box">
-                    <strong>Giải thích chi tiết:</strong>
-                    <div style={{ marginTop: 4 }}>{q.explanation}</div>
-                  </div>
-                )}
-              </div>
-            ))}
+              )
+            })}
           </div>
         ) : itemDetail.type !== 'VOCAB_SET' && itemDetail.type !== 'VIDEO_LECTURE' && itemDetail.type !== 'GRAMMAR_ARTICLE' ? (
           <div
