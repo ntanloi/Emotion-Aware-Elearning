@@ -37,6 +37,7 @@ import {
   ClientEmotionSession,
   EMOTIONS,
 } from '../emotionSession.js'
+import { evaluateSetupFraming } from '../setupFraming.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const modelsDir = path.resolve(__dirname, '..', 'models')
@@ -355,4 +356,66 @@ test('session: ClientEmotionSession calibrates, formats payload contract, and re
   assert.equal(session.calibrated, false)
   const afterReset = session.predictFeatures(null, 6.0)
   assert.equal(afterReset.calibrating, true)
+})
+
+test('setupFraming: validates upper-body & head alignment cues before calibration', () => {
+  assert.equal(evaluateSetupFraming(null).issue, 'NO_FACE')
+  assert.equal(evaluateSetupFraming([]).issue, 'NO_FACE')
+
+  // Khung chuẩn đầu + thân trên (face_w = 0.22, mắt ở 0.30, cằm ở 0.51)
+  const okFace = makeSyntheticFaceLandmarks({
+    [CHEEK_L]: { x: 0.39, y: 0.34 },
+    [CHEEK_R]: { x: 0.61, y: 0.34 },
+    [NOSE_TIP]: { x: 0.50, y: 0.37 },
+    [CHIN]: { x: 0.50, y: 0.51 },
+    [EYE_A[0]]: { x: 0.42, y: 0.30 },
+    [EYE_B[3]]: { x: 0.58, y: 0.30 },
+  })
+  const okRes = evaluateSetupFraming(okFace)
+  assert.equal(okRes.hasFace, true)
+  assert.equal(okRes.ready, true)
+  assert.equal(okRes.issue, 'OK')
+
+  // Ngồi quá sát webcam (face_w = 0.40) -> nhắc lùi ra để lộ phần thân trên
+  assert.equal(evaluateSetupFraming(makeSyntheticFaceLandmarks()).issue, 'TOO_CLOSE')
+
+  // Ngồi quá xa
+  const farFace = makeSyntheticFaceLandmarks({
+    [CHEEK_L]: { x: 0.46, y: 0.34 },
+    [CHEEK_R]: { x: 0.54, y: 0.34 },
+    [CHIN]: { x: 0.50, y: 0.42 },
+    [EYE_A[0]]: { x: 0.47, y: 0.32 },
+    [EYE_B[3]]: { x: 0.53, y: 0.32 },
+  })
+  assert.equal(evaluateSetupFraming(farFace).issue, 'TOO_FAR')
+
+  // Đầu tụt quá thấp
+  const lowFace = makeSyntheticFaceLandmarks({
+    [CHEEK_L]: { x: 0.39, y: 0.60 },
+    [CHEEK_R]: { x: 0.61, y: 0.60 },
+    [CHIN]: { x: 0.50, y: 0.72 },
+    [EYE_A[0]]: { x: 0.42, y: 0.56 },
+    [EYE_B[3]]: { x: 0.58, y: 0.56 },
+  })
+  assert.equal(evaluateSetupFraming(lowFace).issue, 'TOO_LOW')
+
+  // Lệch khỏi tâm ngang
+  const offCenterFace = makeSyntheticFaceLandmarks({
+    [CHEEK_L]: { x: 0.12, y: 0.34 },
+    [CHEEK_R]: { x: 0.34, y: 0.34 },
+    [CHIN]: { x: 0.23, y: 0.51 },
+    [EYE_A[0]]: { x: 0.15, y: 0.30 },
+    [EYE_B[3]]: { x: 0.31, y: 0.30 },
+  })
+  assert.equal(evaluateSetupFraming(offCenterFace).issue, 'OFF_CENTER')
+
+  // Nghiêng đầu nhiều
+  const tiltedFace = makeSyntheticFaceLandmarks({
+    [CHEEK_L]: { x: 0.39, y: 0.34 },
+    [CHEEK_R]: { x: 0.61, y: 0.34 },
+    [CHIN]: { x: 0.50, y: 0.51 },
+    [EYE_A[0]]: { x: 0.42, y: 0.26 },
+    [EYE_B[3]]: { x: 0.58, y: 0.34 },
+  })
+  assert.equal(evaluateSetupFraming(tiltedFace).issue, 'TILTED')
 })

@@ -40,8 +40,14 @@ function toDebugSnapshot(pred) {
 
 export default function EmotionCameraCapture({
   sessionId,
+  stage = 'watching',
+  canSend = true,
   active,
   permissionGranted,
+  onStartCalibration,
+  onCalibrationComplete,
+  onCancelCalibration,
+  onSkipCamera,
   getVideoTimeSec,
   onPredictionUpdate,
   focusScore,
@@ -50,6 +56,8 @@ export default function EmotionCameraCapture({
   onBatchResult,
   onSessionConflict,
 }) {
+  const isSetupLayout = stage === 'setup' || stage === 'calibrating'
+
   const videoRef = useRef(null)
   const canvasRef = useRef(null)
   const bufferRef = useRef([])
@@ -58,19 +66,40 @@ export default function EmotionCameraCapture({
   const emotionSessionRef = useRef(null)
   const sessionKeyRef = useRef(null)
   const isProcessingFrameRef = useRef(false)
+  const calibrationNotifiedRef = useRef(false)
 
   const [streamActive, setStreamActive] = useState(false)
+  const [cameraError, setCameraError] = useState(null)
   const [aiStatus, setAiStatus] = useState(USE_CLIENT_AI ? 'idle' : 'ready') // idle | loading | ready | error
   const [lastPrediction, setLastPrediction] = useState(null)
   const [capturingCount, setCapturingCount] = useState(0)
   const [debugInfo, setDebugInfo] = useState(null)
   const [showDebug, setShowDebug] = useState(DEBUG_DEFAULT)
+  const [framingInfo, setFramingInfo] = useState({
+    hasFace: false,
+    ready: false,
+    issue: 'NO_FACE',
+    hint: 'Đưa đầu và phần thân trên vào chính giữa khung hình định vị.',
+  })
+  const [calibState, setCalibState] = useState({ progress: 0, hasFace: true })
 
   // Tọa độ kéo thả của khung camera
   const [position, setPosition] = useState(null)
   const [isDragging, setIsDragging] = useState(false)
   const wrapperRef = useRef(null)
   const dragStartRef = useRef({ mouseX: 0, mouseY: 0, posX: 0, posY: 0 })
+
+  const stageRef = useRef(stage)
+  stageRef.current = stage
+
+  const sessionIdRef = useRef(sessionId)
+  sessionIdRef.current = sessionId
+
+  const canSendRef = useRef(canSend)
+  canSendRef.current = canSend
+
+  const onCalibrationCompleteRef = useRef(onCalibrationComplete)
+  onCalibrationCompleteRef.current = onCalibrationComplete
 
   const getVideoTimeSecRef = useRef(getVideoTimeSec)
   getVideoTimeSecRef.current = getVideoTimeSec
@@ -90,9 +119,9 @@ export default function EmotionCameraCapture({
   const onSessionConflictRef = useRef(onSessionConflict)
   onSessionConflictRef.current = onSessionConflict
 
-  // Xử lý kéo thả bằng chuột
+  // Xử lý kéo thả bằng chuột (chỉ áp dụng khi thu nhỏ ở góc màn hình)
   const handleMouseDown = (e) => {
-    if (e.button !== 0) return
+    if (isSetupLayout || e.button !== 0) return
     e.preventDefault()
 
     const wrapper = wrapperRef.current
@@ -148,7 +177,7 @@ export default function EmotionCameraCapture({
 
   // Xử lý kéo thả trên màn hình cảm ứng
   const handleTouchStart = (e) => {
-    if (e.touches.length !== 1) return
+    if (isSetupLayout || e.touches.length !== 1) return
     const touch = e.touches[0]
     const wrapper = wrapperRef.current
     const parent = wrapper?.offsetParent
@@ -204,27 +233,35 @@ export default function EmotionCameraCapture({
   }
 
   // Bật camera khi được cấp quyền
-  const startCamera = async () => {
+  const startCamera = useCallback(async () => {
+    setCameraError(null)
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 640, height: 480, frameRate: 15 }
+        video: { width: 640, height: 480, frameRate: 15 },
       })
       streamRef.current = stream
       setStreamActive(true)
     } catch (err) {
       console.warn('Học viên từ chối hoặc không tìm thấy camera:', err)
       setStreamActive(false)
+      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+        setCameraError('Trình duyệt đang chặn quyền camera. Vui lòng cấp quyền trên thanh địa chỉ hoặc bấm thử lại.')
+      } else if (err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError') {
+        setCameraError('Không tìm thấy webcam trên thiết bị của bạn.')
+      } else {
+        setCameraError('Không thể mở camera. Bạn có thể bấm thử lại hoặc xem bài giảng không dùng camera.')
+      }
     }
-  }
+  }, [])
 
   // Tắt camera
-  const stopCamera = () => {
+  const stopCamera = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop())
       streamRef.current = null
     }
     setStreamActive(false)
-  }
+  }, [])
 
   // Lắng nghe thay đổi quyền camera từ prop permissionGranted
   useEffect(() => {
@@ -236,7 +273,7 @@ export default function EmotionCameraCapture({
     return () => {
       stopCamera()
     }
-  }, [permissionGranted])
+  }, [permissionGranted, startCamera, stopCamera])
 
   // Gán stream vào phần tử <video> khi stream và videoRef sẵn sàng
   useEffect(() => {
@@ -290,17 +327,39 @@ export default function EmotionCameraCapture({
     setDebugInfo((prev) => (prev ? { ...prev, calibrating: true, calibProgress: 0 } : prev))
   }, [])
 
-  // Vòng lặp: suy luận client (MediaPipe WASM) hoặc chụp ảnh thô (server) mỗi 200ms, gửi lô lên backend mỗi 1s
+  const updateFramingState = useCallback((nextFraming) => {
+    if (!nextFraming) return
+    setFramingInfo((prev) =>
+      prev.issue === nextFraming.issue &&
+      prev.hasFace === nextFraming.hasFace &&
+      prev.ready === nextFraming.ready
+        ? prev
+        : nextFraming
+    )
+  }, [])
+
+  // Reset trạng thái hiệu chỉnh mỗi khi chuyển sang pha đếm ngược 5s
   useEffect(() => {
-    if (!permissionGranted || !streamActive || !active || !sessionId) {
+    if (stage === 'calibrating') {
+      calibrationNotifiedRef.current = false
+      bufferRef.current = []
+      emotionSessionRef.current?.recalibrate?.()
+      setCalibState({ progress: 0, hasFace: true })
+    }
+  }, [stage])
+
+  // Vòng lặp 1 (Capture & AI WASM cục bộ 200ms): chạy xuyên suốt ở setup, calibrating (5s) và watching
+  const captureEnabled = Boolean(permissionGranted && streamActive && (isSetupLayout || active))
+  useEffect(() => {
+    if (!captureEnabled) {
       bufferRef.current = []
       setCapturingCount(0)
-      isSendingRef.current = false
       isProcessingFrameRef.current = false
       return
     }
 
     let cancelled = false
+    let serverCalibStartMs = null
 
     const ensureClientEngine = async () => {
       if (!USE_CLIENT_AI) return true
@@ -312,9 +371,16 @@ export default function EmotionCameraCapture({
           if (cancelled) return false
           engineRef.current = mod
         }
-        if (sessionKeyRef.current !== sessionId || !emotionSessionRef.current) {
+        const curSessionId = sessionIdRef.current
+        if (!emotionSessionRef.current) {
           emotionSessionRef.current = engineRef.current.createEmotionSession()
-          sessionKeyRef.current = sessionId
+          sessionKeyRef.current = curSessionId || null
+        } else if (curSessionId && sessionKeyRef.current && sessionKeyRef.current !== curSessionId) {
+          // Chỉ tạo lại phiên mới khi đổi sang session khác thực sự, KHÔNG xóa baseline khi null -> id lần đầu
+          emotionSessionRef.current = engineRef.current.createEmotionSession()
+          sessionKeyRef.current = curSessionId
+        } else if (curSessionId && !sessionKeyRef.current) {
+          sessionKeyRef.current = curSessionId
         }
         setAiStatus('ready')
         return true
@@ -326,14 +392,12 @@ export default function EmotionCameraCapture({
     }
 
     if (USE_CLIENT_AI) {
-      console.log('[AI Emotion] Khởi động MediaPipe WASM client-side (5 khung/giây) cho session:', sessionId)
       ensureClientEngine()
-    } else {
-      console.log('[AI Emotion] Bắt đầu chụp 5 ảnh/giây gửi server cho session:', sessionId)
     }
 
     const captureTimer = setInterval(() => {
-      if (!active || cancelled) return
+      if (cancelled) return
+      const curStage = stageRef.current
 
       if (USE_CLIENT_AI) {
         const eng = engineRef.current
@@ -343,12 +407,36 @@ export default function EmotionCameraCapture({
 
         isProcessingFrameRef.current = true
         try {
-          const pred = eng.analyzeVideoFrame(video, sess)
-          if (pred) {
-            const vTime = getVideoTimeSecRef.current ? getVideoTimeSecRef.current() : null
-            setDebugInfo(toDebugSnapshot(pred))
-            bufferRef.current.push(toClientPredictionItem(pred, vTime))
-            if (bufferRef.current.length > MAX_BATCH) bufferRef.current.shift()
+          if (curStage === 'setup') {
+            const res = eng.analyzeVideoFrame(video, sess, performance.now(), { previewOnly: true })
+            if (res?.framing) updateFramingState(res.framing)
+          } else if (curStage === 'calibrating') {
+            const pred = eng.analyzeVideoFrame(video, sess)
+            if (pred) {
+              if (pred.framing) updateFramingState(pred.framing)
+              const hasFace = Boolean(pred.framing?.hasFace)
+              const progress = Number(pred.calibProgress ?? (pred.calibrating ? 0 : 1))
+              setCalibState((prev) =>
+                Math.round(prev.progress * 100) === Math.round(progress * 100) && prev.hasFace === hasFace
+                  ? prev
+                  : { progress, hasFace }
+              )
+              if (!pred.calibrating) {
+                setDebugInfo(toDebugSnapshot(pred))
+                if (!calibrationNotifiedRef.current) {
+                  calibrationNotifiedRef.current = true
+                  onCalibrationCompleteRef.current?.()
+                }
+              }
+            }
+          } else {
+            const pred = eng.analyzeVideoFrame(video, sess)
+            if (pred) {
+              const vTime = getVideoTimeSecRef.current ? getVideoTimeSecRef.current() : null
+              setDebugInfo(toDebugSnapshot(pred))
+              bufferRef.current.push(toClientPredictionItem(pred, vTime))
+              if (bufferRef.current.length > MAX_BATCH) bufferRef.current.shift()
+            }
           }
         } catch (err) {
           console.warn('[AI Emotion] Lỗi phân tích khung hình WASM:', err)
@@ -358,14 +446,47 @@ export default function EmotionCameraCapture({
         return
       }
 
+      // Chế độ server fallback (VITE_AI_MODE=server)
+      if (curStage === 'calibrating') {
+        if (serverCalibStartMs === null) serverCalibStartMs = performance.now()
+        const elapsed = (performance.now() - serverCalibStartMs) / 5000
+        const progress = Math.min(1, elapsed)
+        setCalibState({ progress, hasFace: true })
+        if (elapsed >= 1 && !calibrationNotifiedRef.current) {
+          calibrationNotifiedRef.current = true
+          onCalibrationCompleteRef.current?.()
+        }
+        return
+      }
+      serverCalibStartMs = null
+      if (curStage !== 'watching') return
+
       const frame = captureFrame()
       if (!frame) return
       bufferRef.current.push(frame)
       if (bufferRef.current.length > MAX_BATCH) bufferRef.current.shift()
     }, FRAME_INTERVAL_MS)
 
+    return () => {
+      cancelled = true
+      clearInterval(captureTimer)
+      isProcessingFrameRef.current = false
+    }
+  }, [captureEnabled, captureFrame, updateFramingState])
+
+  // Vòng lặp 2 (Gửi lô kết quả JSON lên Backend mỗi 1s): CHỈ chạy khi đã hiệu chỉnh xong & đang xem video
+  const sendEnabled = Boolean(permissionGranted && streamActive && active && canSend && stage === 'watching' && sessionId)
+  useEffect(() => {
+    if (!sendEnabled) {
+      bufferRef.current = []
+      setCapturingCount(0)
+      isSendingRef.current = false
+      return
+    }
+
+    let cancelled = false
     const sendTimer = setInterval(async () => {
-      if (!active || cancelled || isSendingRef.current || bufferRef.current.length === 0) return
+      if (cancelled || !canSendRef.current || isSendingRef.current || bufferRef.current.length === 0) return
 
       const batch = bufferRef.current.splice(0, MAX_BATCH)
       const videoTime = getVideoTimeSecRef.current ? getVideoTimeSecRef.current() : null
@@ -390,15 +511,12 @@ export default function EmotionCameraCapture({
 
     return () => {
       cancelled = true
-      console.log('[AI Emotion] Tạm dừng vòng lặp AI')
-      clearInterval(captureTimer)
       clearInterval(sendTimer)
       bufferRef.current = []
       setCapturingCount(0)
       isSendingRef.current = false
-      isProcessingFrameRef.current = false
     }
-  }, [permissionGranted, streamActive, active, sessionId, captureFrame, handleBatchResponse])
+  }, [sendEnabled, sessionId, handleBatchResponse])
 
   // Nhãn trạng thái hiển thị
   const renderLearningStateBadge = () => {
@@ -538,38 +656,181 @@ export default function EmotionCameraCapture({
     )
   }
 
+  const canCalibrate = streamActive && (!USE_CLIENT_AI || (aiStatus === 'ready' && framingInfo.hasFace))
+
   return (
     <>
-      {renderDebugPanel()}
-      {/* 1. Khung Camera hiển thị và có thể kéo thả di chuyển tự do */}
-      <div
-        ref={wrapperRef}
-        className={`camera-preview-wrapper ${isDragging ? 'is-dragging' : ''}`}
-        style={{
-          display: permissionGranted && streamActive ? 'block' : 'none',
-          ...(position
-            ? { left: `${position.x}px`, top: `${position.y}px` }
-            : { bottom: '56px', right: '14px' }),
-        }}
-        onMouseDown={handleMouseDown}
-        onTouchStart={handleTouchStart}
-        title="Nhấn giữ và kéo để di chuyển camera"
-      >
-        <div className="camera-preview-handle">
-          <GripHorizontal size={14} />
+      {!isSetupLayout && renderDebugPanel()}
+      {/* Giữ nguyên 1 cây DOM cho thẻ <video> xuyên suốt setup -> calibrating -> watching để webcam không bị chớp tắt */}
+      <div className={`camera-stage-root ${isSetupLayout ? 'is-setup-backdrop' : 'is-pip-mode'}`}>
+        {isSetupLayout && (
+          <div className="camera-setup-header">
+            <span className="camera-setup-eyebrow">
+              <Camera size={14} />
+              {stage === 'calibrating' ? 'Bước 2/2 • Đang hiệu chỉnh 5 giây' : 'Bước 1/2 • Căn chỉnh tư thế trước khi học'}
+            </span>
+            <h4 className="camera-setup-heading">
+              {stage === 'calibrating'
+                ? 'Giữ nguyên tư thế & nhìn thẳng màn hình'
+                : 'Đưa cả phần thân trên tới đầu vào giữa khung'}
+            </h4>
+          </div>
+        )}
+
+        <div
+          ref={wrapperRef}
+          className={
+            isSetupLayout
+              ? `camera-preview-wrapper is-setup-stage ${stage === 'calibrating' ? 'is-calibrating' : framingInfo.ready ? 'is-ready' : 'is-adjusting'}`
+              : `camera-preview-wrapper ${isDragging ? 'is-dragging' : ''}`
+          }
+          style={
+            isSetupLayout
+              ? undefined
+              : {
+                  display: permissionGranted && streamActive ? 'block' : 'none',
+                  ...(position
+                    ? { left: `${position.x}px`, top: `${position.y}px` }
+                    : { bottom: '56px', right: '14px' }),
+                }
+          }
+          onMouseDown={isSetupLayout ? undefined : handleMouseDown}
+          onTouchStart={isSetupLayout ? undefined : handleTouchStart}
+          title={isSetupLayout ? undefined : 'Nhấn giữ và kéo để di chuyển camera'}
+        >
+          {!isSetupLayout && (
+            <div className="camera-preview-handle">
+              <GripHorizontal size={14} />
+            </div>
+          )}
+
+          <video
+            ref={videoRef}
+            autoPlay
+            muted
+            playsInline
+            className={`camera-preview-video ${isSetupLayout ? 'is-mirrored' : ''}`}
+          />
+
+          {isSetupLayout && !streamActive && (
+            <div className="camera-setup-loading">
+              {cameraError ? (
+                <>
+                  <AlertCircle size={28} style={{ color: '#f87171' }} />
+                  <span>{cameraError}</span>
+                  <button type="button" className="btn secondary sm" onClick={startCamera}>
+                    Thử mở lại Camera
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="camera-setup-spinner" />
+                  <span>Đang khởi động webcam...</span>
+                </>
+              )}
+            </div>
+          )}
+
+          {isSetupLayout && streamActive && (
+            <svg
+              className="camera-silhouette-svg"
+              viewBox="0 0 400 300"
+              preserveAspectRatio="xMidYMid slice"
+              aria-hidden="true"
+            >
+              {/* Vòng oval căn đầu & mặt */}
+              <ellipse cx="200" cy="96" rx="46" ry="58" className="silhouette-stroke" />
+              {/* Đường vai & phần thân trên */}
+              <path
+                d="M 174 152 Q 174 174 152 184 L 106 202 Q 74 216 68 258 L 62 300 L 338 300 L 332 258 Q 326 216 294 202 L 248 184 Q 226 174 226 152"
+                className="silhouette-stroke"
+              />
+              {/* 4 góc khung ngắm */}
+              <path d="M 38 62 L 38 30 L 70 30" className="silhouette-corner" />
+              <path d="M 330 30 L 362 30 L 362 62" className="silhouette-corner" />
+              <path d="M 38 238 L 38 270 L 70 270" className="silhouette-corner" />
+              <path d="M 330 270 L 362 270 L 362 238" className="silhouette-corner" />
+            </svg>
+          )}
+
+          {stage === 'calibrating' && streamActive && (
+            <CalibrationCountdownOverlay
+              progress={calibState.progress}
+              hasFace={calibState.hasFace}
+            />
+          )}
         </div>
-        <video
-          ref={videoRef}
-          autoPlay
-          muted
-          playsInline
-          className="camera-preview-video"
-        />
+
+        {isSetupLayout && (
+          <div className="camera-setup-footer">
+            <div
+              className={`camera-posture-pill ${
+                stage === 'calibrating'
+                  ? 'is-calibrating'
+                  : !streamActive || aiStatus !== 'ready'
+                    ? 'is-loading'
+                    : framingInfo.ready
+                      ? 'is-ready'
+                      : 'is-warn'
+              }`}
+            >
+              {stage === 'calibrating' ? (
+                <span>
+                  {calibState.hasFace
+                    ? `Đang đo 12 chỉ số khuôn mặt chuẩn: ${Math.round((calibState.progress || 0) * 100)}%`
+                    : 'Không thấy mặt — hãy đưa mặt lại vào khung để tiếp tục đếm ngược'}
+                </span>
+              ) : !streamActive ? (
+                <span>{cameraError ? 'Không mở được webcam' : 'Đang xin quyền webcam...'}</span>
+              ) : aiStatus === 'loading' ? (
+                <span>Đang tải mô hình MediaPipe WASM (~11MB lần đầu)...</span>
+              ) : aiStatus === 'error' ? (
+                <span>Không tải được AI WASM. Kiểm tra mạng hoặc xem video không dùng camera.</span>
+              ) : (
+                <span>{framingInfo.hint}</span>
+              )}
+            </div>
+
+            <div className="camera-setup-actions">
+              {stage === 'setup' ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={!canCalibrate}
+                    onClick={() => onStartCalibration?.()}
+                  >
+                    <RotateCcw size={16} />
+                    Hiệu chỉnh (5s) &amp; Bắt đầu học
+                  </button>
+                  {onSkipCamera && (
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      onClick={() => onSkipCamera?.()}
+                    >
+                      Xem không dùng Camera
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn secondary"
+                  onClick={() => onCancelCalibration?.()}
+                >
+                  Chỉnh lại tư thế
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
+
       <canvas ref={canvasRef} style={{ display: 'none' }} />
 
-      {/* 2. Badge hiển thị trạng thái AI thời gian thực */}
-      {permissionGranted && streamActive && (
+      {/* 2. Badge hiển thị trạng thái AI thời gian thực (chỉ hiện khi đang xem video) */}
+      {!isSetupLayout && permissionGranted && streamActive && (
         <div className="camera-status-overlay">
           {renderLearningStateBadge()}
           {focusScore != null && (
@@ -583,5 +844,35 @@ export default function EmotionCameraCapture({
         </div>
       )}
     </>
+  )
+}
+
+function CalibrationCountdownOverlay({ progress = 0, hasFace = true }) {
+  const clamped = Math.max(0, Math.min(1, Number(progress) || 0))
+  const remainingSec = Math.max(1, Math.ceil(5 * (1 - clamped)))
+  const radius = 34
+  const circumference = 2 * Math.PI * radius
+  const dashOffset = circumference * (1 - clamped)
+
+  return (
+    <div className="camera-calib-countdown-overlay">
+      <div className="camera-calib-ring-wrap">
+        <svg className="camera-calib-ring" viewBox="0 0 84 84">
+          <circle cx="42" cy="42" r={radius} className="camera-calib-ring-track" />
+          <circle
+            cx="42"
+            cy="42"
+            r={radius}
+            className="camera-calib-ring-fill"
+            strokeDasharray={circumference}
+            strokeDashoffset={dashOffset}
+          />
+        </svg>
+        <span className="camera-calib-number">{remainingSec}</span>
+      </div>
+      <span className="camera-calib-caption">
+        {hasFace ? 'Đang lấy mẫu chuẩn...' : 'Vui lòng giữ mặt trong khung'}
+      </span>
+    </div>
   )
 }

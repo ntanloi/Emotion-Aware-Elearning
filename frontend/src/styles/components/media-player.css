@@ -33,6 +33,10 @@
     pointer-events: none;
   }
 
+  .video-wrap:has(.camera-stage-root.is-setup-backdrop):not(.is-fullscreen) {
+    min-height: 460px;
+  }
+
   .video-fullscreen-pill {
     position: absolute;
     top: 14px;
@@ -48,7 +52,7 @@
     font-size: 11.5px;
     font-weight: 500;
     cursor: pointer;
-    z-index: 15;
+    z-index: 26;
     transition: all 0.2s ease;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
   }
@@ -376,6 +380,293 @@
     font-size: 12px;
     color: var(--text-dim);
     margin-top: 8px;
+  }
+
+  /* ---------- Camera Setup & 5s Calibration Stage (inside .video-wrap) ---------- */
+  .camera-stage-root.is-pip-mode {
+    position: static;
+  }
+
+  .camera-stage-root.is-setup-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 24;
+    background: radial-gradient(circle at center, rgba(15, 23, 42, 0.88) 0%, rgba(2, 6, 23, 0.96) 100%);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 14px 16px;
+    animation: fade-in 0.2s ease;
+  }
+
+  .camera-setup-header {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .camera-setup-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(37, 99, 235, 0.2);
+    border: 1px solid rgba(96, 165, 250, 0.35);
+    color: #93c5fd;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .camera-setup-heading {
+    margin: 0 !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    color: #f8fafc !important;
+    line-height: 1.3 !important;
+  }
+
+  .camera-preview-wrapper.is-setup-stage {
+    position: relative;
+    height: 55%;
+    min-height: 185px;
+    width: auto;
+    max-width: 92%;
+    aspect-ratio: 4 / 3;
+    border-radius: 14px;
+    border: 2px solid rgba(148, 163, 184, 0.5);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+    cursor: default;
+    flex-shrink: 1;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  .camera-preview-wrapper.is-setup-stage:hover {
+    border-color: rgba(148, 163, 184, 0.65);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+  }
+
+  .camera-preview-wrapper.is-setup-stage.is-adjusting {
+    border-color: rgba(245, 158, 11, 0.75);
+  }
+
+  .camera-preview-wrapper.is-setup-stage.is-ready {
+    border-color: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2), 0 18px 42px rgba(0, 0, 0, 0.65);
+  }
+
+  .camera-preview-wrapper.is-setup-stage.is-calibrating {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25), 0 18px 42px rgba(0, 0, 0, 0.65);
+  }
+
+  .camera-preview-wrapper.is-setup-stage .camera-preview-video {
+    height: 100%;
+    width: 100%;
+  }
+
+  .camera-preview-video.is-mirrored {
+    transform: scaleX(-1);
+  }
+
+  .camera-setup-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 16px;
+    text-align: center;
+    background: rgba(15, 23, 42, 0.92);
+    color: #e2e8f0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    z-index: 4;
+  }
+
+  .camera-setup-spinner {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 3px solid rgba(148, 163, 184, 0.25);
+    border-top-color: #38bdf8;
+    animation: spin-rotate 0.8s linear infinite;
+  }
+
+  @keyframes spin-rotate {
+    to { transform: rotate(360deg); }
+  }
+
+  .camera-silhouette-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .camera-silhouette-svg .silhouette-stroke {
+    fill: rgba(15, 23, 42, 0.08);
+    stroke: rgba(245, 158, 11, 0.85);
+    stroke-width: 2.5;
+    stroke-dasharray: 7 5;
+    stroke-linecap: round;
+    transition: stroke 0.25s ease;
+  }
+
+  .camera-silhouette-svg .silhouette-corner {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.6);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    transition: stroke 0.25s ease;
+  }
+
+  .camera-preview-wrapper.is-setup-stage.is-ready .silhouette-stroke {
+    stroke: #10b981;
+    stroke-dasharray: none;
+  }
+
+  .camera-preview-wrapper.is-setup-stage.is-ready .silhouette-corner {
+    stroke: #34d399;
+  }
+
+  .camera-preview-wrapper.is-setup-stage.is-calibrating .silhouette-stroke {
+    stroke: #38bdf8;
+    stroke-dasharray: none;
+  }
+
+  .camera-preview-wrapper.is-setup-stage.is-calibrating .silhouette-corner {
+    stroke: #7dd3fc;
+  }
+
+  .camera-calib-countdown-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    background: rgba(2, 6, 23, 0.28);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+
+  .camera-calib-ring-wrap {
+    position: relative;
+    width: 84px;
+    height: 84px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.72);
+    border-radius: 50%;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .camera-calib-ring {
+    width: 84px;
+    height: 84px;
+    transform: rotate(-90deg);
+  }
+
+  .camera-calib-ring-track {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.2);
+    stroke-width: 5;
+  }
+
+  .camera-calib-ring-fill {
+    fill: none;
+    stroke: #38bdf8;
+    stroke-width: 5;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.2s linear;
+  }
+
+  .camera-calib-number {
+    position: absolute;
+    font-size: 30px;
+    font-weight: 800;
+    color: #ffffff;
+    line-height: 1;
+  }
+
+  .camera-calib-caption {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    color: #e0f2fe;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  .camera-setup-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 520px;
+    flex-shrink: 0;
+  }
+
+  .camera-posture-pill {
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: center;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.8);
+    color: #e2e8f0;
+  }
+
+  .camera-posture-pill.is-ready {
+    border-color: rgba(16, 185, 129, 0.55);
+    background: rgba(6, 78, 59, 0.6);
+    color: #a7f3d0;
+  }
+
+  .camera-posture-pill.is-warn {
+    border-color: rgba(245, 158, 11, 0.55);
+    background: rgba(120, 53, 15, 0.55);
+    color: #fde68a;
+  }
+
+  .camera-posture-pill.is-calibrating {
+    border-color: rgba(56, 189, 248, 0.55);
+    background: rgba(12, 74, 110, 0.65);
+    color: #bae6fd;
+  }
+
+  .camera-setup-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .camera-setup-actions .btn.secondary {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #f1f5f9;
+  }
+
+  .camera-setup-actions .btn.secondary:hover {
+    background: rgba(255, 255, 255, 0.16);
   }
 
   /* ---------- MediaUploader (react-dropzone) ---------- */
@@ -1067,7 +1358,39 @@
       to { transform: translateY(0); opacity: 1; }
     }
 
-    .camera-preview-wrapper {
+    .camera-stage-root.is-setup-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      padding: 20px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+      gap: 12px;
+    }
+
+    .video-wrap.is-fullscreen .camera-stage-root.is-setup-backdrop {
+      position: absolute;
+    }
+
+    .camera-preview-wrapper.is-setup-stage {
+      width: min(320px, 88vw) !important;
+      height: auto !important;
+      aspect-ratio: 4 / 3;
+      position: relative !important;
+      bottom: auto !important;
+      right: auto !important;
+      border-width: 2px !important;
+    }
+
+    .camera-setup-actions {
+      width: 100%;
+    }
+
+    .camera-setup-actions .btn {
+      width: 100%;
+      justify-content: center;
+      min-height: 44px;
+    }
+
+    .camera-preview-wrapper:not(.is-setup-stage) {
       width: 90px !important;
       border-radius: 8px !important;
       bottom: 38px !important;
