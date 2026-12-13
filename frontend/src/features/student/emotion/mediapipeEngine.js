@@ -5,6 +5,7 @@
  */
 import { FaceLandmarker, FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
 import { extractFeatures } from './features.js'
+import { evaluateSetupFraming } from './setupFraming.js'
 import { createLinearModels } from './modelsMl.js'
 import { ClientEmotionSession } from './emotionSession.js'
 import smileModelJson from './models/smile.json'
@@ -104,8 +105,9 @@ export function createEmotionSession(options = {}) {
 /**
  * Chạy suy luận trên 1 khung hình `<video>` hoặc `<canvas>` và cập nhật phiên cảm xúc.
  * Đảm bảo timestamp truyền vào MediaPipe VIDEO mode luôn tăng nghiêm ngặt.
+ * Đặt `options.previewOnly = true` ở bước setup tư thế để chỉ kiểm tra khung mặt mà chưa khởi động Calibrator.
  */
-export function analyzeVideoFrame(source, session, nowMs = performance.now()) {
+export function analyzeVideoFrame(source, session, nowMs = performance.now(), options = {}) {
   if (!cachedDetectors) {
     throw new Error('MediaPipe detectors chưa được khởi tạo. Gọi initMediaPipeDetectors() trước.')
   }
@@ -121,6 +123,11 @@ export function analyzeVideoFrame(source, session, nowMs = performance.now()) {
 
   const faceRes = cachedDetectors.faceLandmarker.detectForVideo(source, faceTs)
   const faceLandmarks = faceRes?.faceLandmarks?.[0] || null
+  const framing = evaluateSetupFraming(faceLandmarks)
+
+  if (options?.previewOnly) {
+    return { framing, hasFace: framing.hasFace, previewOnly: true }
+  }
 
   let feat = null
   if (faceLandmarks) {
@@ -130,5 +137,8 @@ export function analyzeVideoFrame(source, session, nowMs = performance.now()) {
     feat = extractFeatures(faceLandmarks, handRes?.landmarks || [], w, h)
   }
 
-  return session.predictFeatures(feat, faceTs / 1000)
+  return {
+    ...session.predictFeatures(feat, faceTs / 1000),
+    framing,
+  }
 }

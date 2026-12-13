@@ -73,6 +73,11 @@ export default function VideoLecturePlayer({ contentItem }) {
   const [showConsentModal, setShowConsentModal] = useState(false)
   const [cameraPermissionGranted, setCameraPermissionGranted] = useState(null)
   const [cameraChoice, setCameraChoice] = useState(null)
+  // Tiến trình bật cam mới: 'idle' -> 'setup' (căn khung thân-đầu) -> 'calibrating' (đếm ngược 5s) -> 'watching' (phát video)
+  const [cameraStage, setCameraStage] = useState('idle')
+  const unlockingVideoRef = useRef(false)
+  const pendingPermissionPromiseRef = useRef(null)
+  const resumeAfterCalibrationRef = useRef(false)
 
   // Giai đoạn: Theo dõi khuôn mặt và tính hợp lệ lượt xem (Attempt)
   const [faceLost, setFaceLost] = useState(false)
@@ -117,6 +122,9 @@ export default function VideoLecturePlayer({ contentItem }) {
     setShowConsentModal(false)
     setCameraChoice(null)
     setCameraPermissionGranted(null)
+    setCameraStage('idle')
+    pendingPermissionPromiseRef.current = null
+    resumeAfterCalibrationRef.current = false
     setFaceLost(false)
     setAttemptInfo(null)
     setSessionConflictMessage(null)
@@ -136,28 +144,71 @@ export default function VideoLecturePlayer({ contentItem }) {
     return () => window.removeEventListener('beforeunload', handleUnload)
   }, [isCourseOwner, session, finish])
 
-  // Tạo phiên (nếu chưa có) + chuyển sang ĐANG HỌC. Chỉ chạy khi học viên bấm Play / bật-tắt camera.
-  const handlePermissionResult = async (granted) => {
-    if (isCourseOwner) return
-    await respondCameraPermission(granted)
-  }
+  // Tạo phiên (nếu chưa có) + chuyển sang ĐANG HỌC. Chỉ chạy khi học viên bắt đầu học thực sự.
+  const handlePermissionResult = useCallback(async (granted) => {
+    if (isCourseOwner) return null
+    return await respondCameraPermission(granted)
+  }, [isCourseOwner, respondCameraPermission])
+
+  const startVideoPlayback = useCallback(() => {
+    setPlaying(true)
+    if (videoRef.current) {
+      const playPromise = videoRef.current.play()
+      if (playPromise !== undefined) {
+        playPromise.catch((err) => {
+          console.warn('Lỗi tự động phát video:', err)
+          setPlaying(false)
+        })
+      }
+    } else if (iframeRef.current) {
+      try {
+        const win = iframeRef.current.contentWindow
+        win?.postMessage('{"event":"command","func":"playVideo","args":""}', '*')
+        win?.postMessage('{"method":"play"}', '*')
+      } catch (err) {
+        console.warn('Lỗi postMessage phát video iframe:', err)
+      }
+    }
+  }, [])
+
+  // Mồi kích hoạt thẻ <video> ngay trong click gesture của người dùng để tránh bị Safari/Chrome chặn autoplay sau 5s hiệu chỉnh
+  const unlockVideoGesture = useCallback((resetToZero = true) => {
+    const vid = videoRef.current
+    if (!vid) return
+    unlockingVideoRef.current = true
+    try {
+      const p = vid.play()
+      vid.pause()
+      if (resetToZero) {
+        vid.currentTime = 0
+      }
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {})
+      }
+    } catch {
+      // Bỏ qua nếu trình duyệt chưa tải metadata
+    } finally {
+      setTimeout(() => {
+        unlockingVideoRef.current = false
+      }, 60)
+    }
+  }, [])
 
   // Khi học viên nhấn nút Play: Kiểm tra xem đã chọn quyền camera cho lượt này chưa (không ghi nhớ localStorage)
   const handlePlayRequest = () => {
+    if (unlockingVideoRef.current) return
+
     if (isCourseOwner) {
       setShowConsentModal(false)
       setHasStartedLearning(true)
-      setPlaying(true)
-      if (videoRef.current && videoRef.current.paused) {
-        videoRef.current.play().catch(() => {})
-      } else if (iframeRef.current) {
-        try {
-          const win = iframeRef.current.contentWindow
-          win?.postMessage('{"event":"command","func":"playVideo","args":""}', '*')
-          win?.postMessage('{"method":"play"}', '*')
-        } catch (err) {
-          console.warn('Lỗi postMessage phát video iframe:', err)
-        }
+      setCameraStage('watching')
+      startVideoPlayback()
+      return
+    }
+
+    if (cameraStage === 'setup' || cameraStage === 'calibrating') {
+      if (videoRef.current && !videoRef.current.paused) {
+        videoRef.current.pause()
       }
       return
     }
@@ -175,20 +226,34 @@ export default function VideoLecturePlayer({ contentItem }) {
       }
       setShowConsentModal(true)
     } else {
-      setPlaying(true)
-      if (videoRef.current && videoRef.current.paused) {
-        videoRef.current.play().catch(() => {})
-      }
+      startVideoPlayback()
       if (session?.status === 'PAUSED') resume()
     }
   }
 
-  // Bật/tắt camera trực tiếp từ thanh điều khiển
+  // Bật/tắt camera trực tiếp từ thanh điều khiển dưới video
   const toggleCamera = () => {
+    if (cameraStage === 'setup' || cameraStage === 'calibrating') return
     const nextState = !cameraPermissionGranted
-    setCameraPermissionGranted(nextState)
-    setCameraChoice(nextState)
-    handlePermissionResult(nextState).catch(() => {})
+    if (nextState) {
+      // Bật lại camera giữa bài -> tạm dừng video để căn khung & hiệu chỉnh 5s trước khi xem tiếp
+      if (videoRef.current && !videoRef.current.paused) {
+        unlockingVideoRef.current = true
+        videoRef.current.pause()
+        setTimeout(() => { unlockingVideoRef.current = false }, 60)
+      }
+      setPlaying(false)
+      resumeAfterCalibrationRef.current = true
+      unlockVideoGesture(false)
+      setCameraPermissionGranted(true)
+      setCameraChoice(true)
+      setCameraStage('setup')
+      return
+    }
+    setCameraPermissionGranted(false)
+    setCameraChoice(false)
+    setCameraStage('watching')
+    handlePermissionResult(false).catch(() => {})
   }
 
   // Xác nhận lựa chọn camera (hỏi mỗi lần vào xem video bài học, không lưu vĩnh viễn)
@@ -197,34 +262,67 @@ export default function VideoLecturePlayer({ contentItem }) {
     setShowConsentModal(false)
     setHasStartedLearning(true)
     setCameraPermissionGranted(enableCamera)
-    setPlaying(true)
 
-    // 1. Kích hoạt phát video ngay lập tức trong sự kiện click để bảo toàn User Gesture (không await)
-    if (videoRef.current) {
-      const playPromise = videoRef.current.play()
-      if (playPromise !== undefined) {
-        playPromise.catch((err) => {
-          console.warn('Lỗi tự động phát video:', err)
-          if (videoRef.current) {
-            videoRef.current.play().catch(() => {})
-          }
-        })
-      }
-    } else if (iframeRef.current) {
-      try {
-        const win = iframeRef.current.contentWindow
-        win?.postMessage('{"event":"command","func":"playVideo","args":""}', '*')
-        win?.postMessage('{"method":"play"}', '*')
-      } catch (err) {
-        console.warn('Lỗi postMessage phát video iframe:', err)
-      }
+    if (!enableCamera) {
+      setCameraStage('watching')
+      startVideoPlayback()
+      handlePermissionResult(false).catch((err) => {
+        console.warn('Lỗi cập nhật quyền camera:', err)
+      })
+      return
     }
 
-    // 2. Cập nhật session backend sang LEARNING ở background (không chặn việc phát video)
-    handlePermissionResult(enableCamera).catch((err) => {
-      console.warn('Lỗi cập nhật quyền camera:', err)
-    })
+    // Bật camera: giữ nguyên video ở 0:00, mở màn hình Setup để học viên căn khung thân - đầu rồi tự bấm Hiệu chỉnh
+    resumeAfterCalibrationRef.current = false
+    setPlaying(false)
+    if (videoRef.current && !videoRef.current.paused) {
+      videoRef.current.pause()
+    }
+    unlockVideoGesture(true)
+    setCameraStage('setup')
   }
+
+  // Người học đã vào tư thế chuẩn và bấm nút "Hiệu chỉnh" -> bắt đầu đếm ngược 5 giây và mở phiên backend song song
+  const handleStartCalibration = useCallback(() => {
+    unlockVideoGesture(!resumeAfterCalibrationRef.current)
+    setCameraStage('calibrating')
+    pendingPermissionPromiseRef.current = handlePermissionResult(true).catch((err) => {
+      console.warn('Lỗi cập nhật quyền camera khi hiệu chỉnh:', err)
+      return null
+    })
+  }, [handlePermissionResult, unlockVideoGesture])
+
+  // Hoàn tất đếm ngược 5 giây -> thu gọn camera về góc và bắt đầu phát video bài giảng
+  const handleCalibrationComplete = useCallback(async () => {
+    if (pendingPermissionPromiseRef.current) {
+      try {
+        await pendingPermissionPromiseRef.current
+      } catch {
+        // Đã xử lý ở handleStartCalibration
+      } finally {
+        pendingPermissionPromiseRef.current = null
+      }
+    }
+    resumeAfterCalibrationRef.current = false
+    setCameraStage('watching')
+    startVideoPlayback()
+  }, [startVideoPlayback])
+
+  // Hủy giữa lúc đếm ngược 5s để quay lại chỉnh lại khung hình
+  const handleCancelCalibration = useCallback(() => {
+    setCameraStage('setup')
+  }, [])
+
+  // Bỏ qua bước camera ngay tại màn hình setup (vd webcam lỗi hoặc học viên đổi ý)
+  const handleSkipCameraFromSetup = useCallback(() => {
+    setCameraPermissionGranted(false)
+    setCameraChoice(false)
+    setCameraStage('watching')
+    startVideoPlayback()
+    handlePermissionResult(false).catch((err) => {
+      console.warn('Lỗi bỏ qua camera khi setup:', err)
+    })
+  }, [handlePermissionResult, startVideoPlayback])
 
   const getExtra = useCallback(() => {
     return {
@@ -356,6 +454,9 @@ export default function VideoLecturePlayer({ contentItem }) {
   }, [initialTimeParam, seekVideoTo])
 
   const handlePause = async () => {
+    if (unlockingVideoRef.current || cameraStage === 'setup' || cameraStage === 'calibrating') {
+      return
+    }
     if (autoPausedRef.current) {
       // Dừng do hệ thống auto-pause vì FACE_LOST, không kích hoạt pause phiên học của học viên
       return
@@ -586,6 +687,7 @@ export default function VideoLecturePlayer({ contentItem }) {
     autoPausedRef.current = false
     setFaceLost(false)
     setCameraChoice(null)
+    setCameraStage('idle')
     if (isCourseOwner) {
       setShowConsentModal(false)
       setHasStartedLearning(true)
@@ -753,7 +855,7 @@ export default function VideoLecturePlayer({ contentItem }) {
           isIframe ? (
             <iframe
               ref={iframeRef}
-              src={getAutoplayIframeUrl(contentItem.videoUrl, hasStartedLearning)}
+              src={getAutoplayIframeUrl(contentItem.videoUrl, hasStartedLearning && cameraStage === 'watching')}
               className="video-el"
               style={{
                 border: 'none',
@@ -910,17 +1012,23 @@ export default function VideoLecturePlayer({ contentItem }) {
           </div>
         )}
 
-        {!isCourseOwner && session && session.status !== 'FINISHED' && session.status !== 'ABANDONED' && (
+        {!isCourseOwner && cameraPermissionGranted === true && hasStartedLearning && session?.status !== 'FINISHED' && session?.status !== 'ABANDONED' && (
           <EmotionCameraCapture
-            sessionId={session.id}
-            active={Boolean((playing || faceLost) && hasStartedLearning && session?.status !== 'PAUSED' && session?.status !== 'FINISHED')}
+            sessionId={session?.id || null}
+            stage={cameraStage}
+            canSend={cameraStage === 'watching' && Boolean(session?.id) && Boolean(session?.hasCameraPermission) && session?.status !== 'WAITING'}
+            active={Boolean((playing || faceLost) && cameraStage === 'watching' && session?.status !== 'PAUSED' && session?.status !== 'FINISHED')}
             permissionGranted={cameraPermissionGranted}
+            onStartCalibration={handleStartCalibration}
+            onCalibrationComplete={handleCalibrationComplete}
+            onCancelCalibration={handleCancelCalibration}
+            onSkipCamera={handleSkipCameraFromSetup}
             getVideoTimeSec={getVideoTimeSec}
             getExtra={getExtra}
             onPredictionUpdate={handlePredictionUpdate}
             onBatchResult={handleBatchResult}
             onSessionConflict={handleSessionConflict}
-            focusScore={session.focusScore}
+            focusScore={session?.focusScore ?? null}
             onSuggestionTrigger={handleSuggestionTrigger}
           />
         )}
@@ -940,6 +1048,7 @@ export default function VideoLecturePlayer({ contentItem }) {
             <button
               type="button"
               className="btn secondary sm"
+              disabled={cameraStage === 'setup' || cameraStage === 'calibrating'}
               onClick={toggleCamera}
               style={{
                 display: 'inline-flex',
