@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Link, Navigate } from 'react-router-dom'
+import { useNavigate, useSearchParams, Link, Navigate } from 'react-router-dom'
 import { useAuthStore } from '@auth/store/authStore.js'
 import {
   GraduationCap,
@@ -9,16 +9,26 @@ import {
   EyeOff,
   ArrowRight,
   AlertCircle,
+  AlertTriangle,
   ShieldCheck,
   Zap,
   BarChart3,
   Headphones,
 } from 'lucide-react'
 
+const SESSION_NOTICE_BY_REASON = {
+  session_replaced:
+    'Phiên đăng nhập trước đã kết thúc do tài khoản được đăng nhập ở thiết bị hoặc trình duyệt khác.',
+  account_locked:
+    'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
+}
+
 export default function LoginPage() {
   const user = useAuthStore((s) => s.user)
   const login = useAuthStore((s) => s.login)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const sessionNotice = SESSION_NOTICE_BY_REASON[searchParams.get('reason')] || ''
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -181,6 +191,13 @@ export default function LoginPage() {
               <div className="auth-error-box">
                 <AlertCircle size={16} />
                 <span>{error}</span>
+              </div>
+            )}
+
+            {!error && sessionNotice && (
+              <div className="auth-warning-box" role="status">
+                <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                <span>{sessionNotice}</span>
               </div>
             )}
 

@@ -10,8 +10,10 @@ import com.elearning.emotion.repository.UserRepository;
 import com.elearning.emotion.security.AuthInfoCache;
 import com.elearning.emotion.security.JwtService;
 import com.elearning.emotion.security.RateLimiterService;
+import com.elearning.emotion.service.realtime.RealtimePublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -42,6 +44,9 @@ public class AuthService {
     private final RateLimiterService rateLimiterService;
     private final EmailService emailService;
     private final NotificationService notificationService;
+
+    @Autowired(required = false)
+    private RealtimePublisher realtimePublisher;
 
     private static final Pattern FULL_NAME_PATTERN = Pattern.compile("^\\p{L}+(?: \\p{L}+)*$");
     private static final int FULL_NAME_MAX_LENGTH = 100;
@@ -190,11 +195,29 @@ public class AuthService {
             throw new IllegalStateException("Tài khoản đã bị khóa: " + reason);
         }
 
+        int currentTv = user.getTokenVersion() != null ? user.getTokenVersion() : 0;
+        int nextTv = currentTv + 1;
+        user.setTokenVersion(nextTv);
         user.setLastLoginAt(LocalDateTime.now());
         userRepository.save(user);
 
-        int tv = user.getTokenVersion() != null ? user.getTokenVersion() : 0;
-        String token = jwtService.generateAccessToken(user.getId(), user.getRole(), tv);
+        // Hủy cache ngay sau khi DB đã lưu để token trên thiết bị cũ mất hiệu lực tức thì
+        authInfoCache.evict(user.getId());
+
+        // Đẩy sự kiện SSE để trình duyệt đang mở ở thiết bị cũ tự động đăng xuất ngay lập tức
+        if (realtimePublisher != null) {
+            try {
+                realtimePublisher.publishToUser(user.getId(), "session-revoked", Map.of(
+                        "tokenVersion", nextTv,
+                        "reason", "SESSION_REPLACED",
+                        "message", "Tài khoản đã được đăng nhập ở thiết bị hoặc trình duyệt khác."
+                ));
+            } catch (Exception ex) {
+                log.warn("[AuthService] Không thể phát sự kiện session-revoked cho user {}: {}", user.getId(), ex.getMessage());
+            }
+        }
+
+        String token = jwtService.generateAccessToken(user.getId(), user.getRole(), nextTv);
         return new AuthResponse(token, user.getId(), user.getFullName(), user.getRole(), user.getStatus());
     }
 

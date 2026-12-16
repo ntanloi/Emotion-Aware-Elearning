@@ -1,4 +1,8 @@
 import axios from 'axios'
+import {
+  redirectToLoginWithReason,
+  resolveSessionRedirectReason,
+} from '@auth/utils/sessionUtils.js'
 
 const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api',
@@ -14,15 +18,8 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      localStorage.removeItem('accessToken')
-      localStorage.removeItem('user')
-      if (
-        typeof window !== 'undefined' &&
-        window.location.pathname !== '/login' &&
-        window.location.pathname !== '/register'
-      ) {
-        window.location.href = '/login'
-      }
+      const reason = resolveSessionRedirectReason(error.response?.data?.error)
+      redirectToLoginWithReason(reason)
     }
     return Promise.reject(error)
   }
