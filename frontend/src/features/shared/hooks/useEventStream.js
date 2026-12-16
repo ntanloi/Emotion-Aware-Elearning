@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { fetchEventSource } from '@microsoft/fetch-event-source'
 import apiClient from '@shared/api/client.js'
+import {
+  readAuthFailureReasonFromResponse,
+  redirectToLoginWithReason,
+} from '@auth/utils/sessionUtils.js'
 
 /**
  * useEventStream — Hook quản lý kết nối SSE tới backend (Giai đoạn 4).
@@ -137,8 +141,8 @@ export function useEventStream({ enabled = true, onAlert } = {}) {
         }
 
         if (response.status === 401 || response.status === 403) {
-          localStorage.removeItem('accessToken')
-          window.location.href = '/login'
+          const reason = await readAuthFailureReasonFromResponse(response)
+          redirectToLoginWithReason(reason)
           throw new Error('Xác thực thất bại, phiên đăng nhập đã hết hạn')
         }
 

@@ -44,11 +44,20 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 int tv = Optional.ofNullable(claims.get("tv", Integer.class)).orElse(0);
 
                 UserAuthInfo info = authInfoCache.get(userId, userRepository::findAuthInfoById);
-                if (info == null || "LOCKED".equalsIgnoreCase(info.status()) || info.tokenVersion() != tv) {
+                boolean isLocked = info != null && "LOCKED".equalsIgnoreCase(info.status());
+                int currentTv = (info != null && info.tokenVersion() != null) ? info.tokenVersion() : 0;
+                boolean tvMismatch = info != null && currentTv != tv;
+                if (info == null || isLocked || tvMismatch) {
                     SecurityContextHolder.clearContext();
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                     response.setContentType("application/json;charset=UTF-8");
-                    response.getWriter().write("{\"error\":\"UNAUTHORIZED\",\"message\":\"Phiên đăng nhập đã hết hiệu lực hoặc tài khoản đã bị khóa\"}");
+                    String errorCode = isLocked ? "ACCOUNT_LOCKED" : (tvMismatch ? "SESSION_REPLACED" : "UNAUTHORIZED");
+                    String message = isLocked
+                            ? "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên."
+                            : (tvMismatch
+                                    ? "Tài khoản đã được đăng nhập ở thiết bị hoặc trình duyệt khác."
+                                    : "Phiên đăng nhập đã hết hiệu lực hoặc tài khoản đã bị khóa");
+                    response.getWriter().write("{\"error\":\"" + errorCode + "\",\"message\":\"" + message + "\"}");
                     return;
                 }
 

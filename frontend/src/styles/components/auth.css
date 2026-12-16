@@ -307,6 +307,20 @@
     gap: 8px;
   }
 
+  .auth-warning-box {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #b45309;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    margin-bottom: 18px;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
   .auth-footer-prompt {
     margin-top: 24px;
     text-align: center;

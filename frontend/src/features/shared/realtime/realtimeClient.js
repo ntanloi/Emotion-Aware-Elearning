@@ -1,4 +1,8 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source'
+import {
+  readAuthFailureReasonFromResponse,
+  redirectToLoginWithReason,
+} from '@auth/utils/sessionUtils.js'
 
 /**
  * RealtimeClient — Quản lý duy nhất 1 kết nối SSE /api/realtime/stream cho mỗi tab trình duyệt.
@@ -150,9 +154,9 @@ class RealtimeClient {
         }
 
         if (response.status === 401 || response.status === 403) {
-          localStorage.removeItem('accessToken')
-          window.location.href = '/login'
-          throw new Error('Phiên đăng nhập đã hết hạn')
+          const reason = await readAuthFailureReasonFromResponse(response)
+          redirectToLoginWithReason(reason)
+          throw new Error('Phiên đăng nhập đã hết hiệu lực')
         }
 
         if (response.status === 503) {
@@ -216,6 +220,8 @@ class RealtimeClient {
 
   disconnect() {
     this.isManualClosed = true
+    this.lastEventId = null
+    this.retryCount = 0
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer)
       this.reconnectTimer = null
